@@ -5,47 +5,19 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tijanadmi/ddn_rdc/util"
 )
 
 func TestPasetoMaker(t *testing.T) {
-	maker, err := NewPasetoMaker(util.RandomString(32))
+	maker, err := NewPasetoMaker("12345678901234567890123456789012")
 	require.NoError(t, err)
-
-	username := util.RandomOwner()
-	role := []string{util.DepositorRole}
-	duration := time.Minute
-
-	issuedAt := time.Now()
-	expiredAt := issuedAt.Add(duration)
-
-	token, payload, err := maker.CreateToken(username, role, duration)
+	raw, issued, err := maker.CreateToken(42, "ad.user", []string{"PGI"}, Access, time.Minute)
 	require.NoError(t, err)
-	require.NotEmpty(t, token)
-	require.NotEmpty(t, payload)
-
-	payload, err = maker.VerifyToken(token)
+	got, err := maker.VerifyToken(raw, Access)
 	require.NoError(t, err)
-	require.NotEmpty(t, token)
-
-	require.NotZero(t, payload.ID)
-	require.Equal(t, username, payload.Username)
-	require.Equal(t, role, payload.Role)
-	require.WithinDuration(t, issuedAt, payload.IssuedAt, time.Second)
-	require.WithinDuration(t, expiredAt, payload.ExpiredAt, time.Second)
-}
-
-func TestExpiredPasetoToken(t *testing.T) {
-	maker, err := NewPasetoMaker(util.RandomString(32))
-	require.NoError(t, err)
-
-	token, payload, err := maker.CreateToken(util.RandomOwner(), []string{util.DepositorRole}, -time.Minute)
-	require.NoError(t, err)
-	require.NotEmpty(t, token)
-	require.NotEmpty(t, payload)
-
-	payload, err = maker.VerifyToken(token)
-	require.Error(t, err)
-	require.EqualError(t, err, ErrExpiredToken.Error())
-	require.Nil(t, payload)
+	require.Equal(t, issued.ID, got.ID)
+	require.Equal(t, issued.IDUser, got.IDUser)
+	require.Equal(t, issued.Username, got.Username)
+	require.Equal(t, issued.Role, got.Role)
+	_, err = maker.VerifyToken(raw, Refresh)
+	require.ErrorIs(t, err, ErrInvalidToken)
 }

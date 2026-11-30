@@ -24,8 +24,8 @@ func NewJWTMaker(secretKey string) (Maker, error) {
 }
 
 // CreateToken creates a new token for a specific username and duration
-func (maker *JWTMaker) CreateToken(username string, role []string, duration time.Duration) (string, *Payload, error) {
-	payload, err := NewPayload(username, role, duration)
+func (maker *JWTMaker) CreateToken(idUser int64, username string, role []string, kind Type, duration time.Duration) (string, *Payload, error) {
+	payload, err := NewPayload(idUser, username, role, kind, duration)
 	if err != nil {
 		return "", payload, err
 	}
@@ -36,10 +36,9 @@ func (maker *JWTMaker) CreateToken(username string, role []string, duration time
 }
 
 // VerifyToken checks if the token is valid or not
-func (maker *JWTMaker) VerifyToken(token string) (*Payload, error) {
+func (maker *JWTMaker) VerifyToken(token string, expected Type) (*Payload, error) {
 	keyFunc := func(token *jwt.Token) (interface{}, error) {
-		_, ok := token.Method.(*jwt.SigningMethodHMAC)
-		if !ok {
+		if token.Method != jwt.SigningMethodHS256 {
 			return nil, ErrInvalidToken
 		}
 		return []byte(maker.secretKey), nil
@@ -55,7 +54,7 @@ func (maker *JWTMaker) VerifyToken(token string) (*Payload, error) {
 	}
 
 	payload, ok := jwtToken.Claims.(*Payload)
-	if !ok {
+	if !ok || !jwtToken.Valid || payload.TokenType != expected {
 		return nil, ErrInvalidToken
 	}
 

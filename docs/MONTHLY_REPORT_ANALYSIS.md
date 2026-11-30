@@ -1,0 +1,34 @@
+# PGI – analiza pripreme mesečnog izveštaja
+
+## Kontekst
+Migracija Oracle Forms funkcionalnosti u postojeći Go/Gin backend `ddn_rdc` i React/Vite frontend `tis_frontend` (PGI aplikacija `apps/pogonski-izvestaj`). Postojeći pregledi, Excel i PDF ostaju nepromenjeni u prvoj fazi. Oracle 19c, servisni nalog TED, poslovna šema PGI.
+
+## Poslovni model
+PI_DD predstavlja pojedinačne redove događaja; PI_DDD predstavlja grupu sa ključem (DATIZV, ID_S_TIPD, ID1). Veza je 1:N, bez pretpostavke da je ID1 globalno jedinstven. DATIZV je datum izveštaja, ne nužno datum početka događaja. PI_DDD sadrži TEKST, KOM1–KOM8, OPIST4. PI_DD sadrži OPIS i detalje događaja. Izbor grupe je trostanje: 1 izabrano, 0 razmotreno ali nije izabrano, NULL/prazno nerazmotreno. Proveriti postojeće vrednosti razmaka pre normalizacije i sačuvati kompatibilnost sa izveštajima.
+
+Forms učitava sve grupe za period i tačku, sortira DATIZV, ID_S_TIPD, ID1, ID2, VREPOC. RBR je izvedeni redni broj grupe, prikazan na prvom redu. STAV je izbor aktivne komisije; KOMPOM je privremena vrednost do commit-a. Ostale komisije su vidljive. PREKONTROLIŠI samo broji redove; web automatski prikazuje broj grupa i redova. Dugme TEKST otvara veći editor. T1 ima akciju za pregled tačaka 1–3 po objektu; preciznu semantiku izmene kroz taj ekran još proveriti.
+
+Forms PI_DDD PRE-UPDATE zahteva neprazan TEKST; PI_DD PRE-UPDATE proverava DATIZV, ID_S_TIPD, VREPOC, OB_ID, ID1_S_GRUZR, ID1_S_UZROK i za šifre vrste 1/5 postavlja kraj na početak i trajanje 00:00. Ne prenositi automatski promenu originalnog trajanja u komisijske korekcije. OPIS i TEKST nisu ista kolona; Forms upozorava na usaglašavanje, ne pretpostavljati automatsku sinhronizaciju.
+
+## Obim
+T1 ispadi i kvarovi; T3 duži kvarovi; T4 problematika pogona mreže. T2 uključenja/isključenja opciono, arhitektura spremna. Ostale tačke van obima (ID 10 ima šifru A – sopstvena potrošnja). T1/T2 vreme HH:MM, T3 puni datum i vreme, trajanje DD:HH (npr. 1085:13). T2 koristi grupu razloga i razlog umesto uzroka; T4 samo grupu, MRC, TEKST i OPIST4.
+
+## Identifikatori i prenos
+PI_PI.ID_PI_PI i PI_DD.ID_PI_DD su novi tehnički identifikatori NUMBER(19) INVISIBLE, sa zasebnim sekvencama, insert triggerima i PK. PI_DD.ID_PI_PI je nullable referenca na izvorni fizički red PI_PI. Istorijski redovi ne moraju imati vezu sa izvorom. ID_SEQ, ID_DOG_SMENE, ID_STAVKE nisu univerzalni jedinstveni ključevi. Događaj može biti prenet na više datuma; tehnički ID nije globalni ID događaja. SLANJE_POGIZV.PRENOS_PI_DD izmenjen radi prenosa izvornog ID; završni test korisnica radi. Ne menjati postojeću logiku dopuna i prenosa.
+
+## Čitanje
+PGI.PI_MM_PRIP_V direktno spaja PI_DD i PI_DDD po ključu grupe, obogaćuje šifarnicima, sadrži tehničke ID, originalne podatke, KOM1–8, OPIS/TEKST i komisijske korekcije. Bez filtera izbora i perioda, bez SYS_CONTEXT; T4 isključena. PGI.PI_T4_MM_PRIP_V čita PI_DDD za ID_S_TIPD=4 i koristi T4_MRC_ZA_DAN. Postojeći PI_DD_V, PI_MM_V, PI_T4_MM_V ostaju netaknuti. Novi view trenutno ne sadrži sve detalje zaštite; po potrebi poseban upit. FUP privremeno koristi PI_DD_V logiku (TRAFO_ID => TR), dok PI_MM_V u određenim slučajevima daje DV; poslovna potvrda potrebna. INNER JOIN proveren za referentni period, proveriti siročad za druge periode.
+
+## Identitet i prava
+
+[AUTHORIZATION_SPECIFICATION.md](AUTHORIZATION_SPECIFICATION.md) definiše usaglašeni web model. Danas `getUserOptimized` koristi AD ime za legacy profile. Ciljno AD potvrđuje identitet, aplikativna rola daje pristup, a poslovni profil određuje pravo za konkretnu operaciju. Aktivni centralni nalog se razrešava po `AD_USERNAME`. Trajni `ID_USER` potiče iz `TED.TIS_USERS.ID`. `ID_KOR` je identifikator poslovnog profila, u PGI-u `PGI_KOR.ID`. Jedan AD nalog može imati više poslovnih šifara, na primer za dnevni i mesečni profil. Backend koristi aktivna mapiranja u `TED.TIS_USER_SIFRE`. Direktno polje `TIS_USERS.TIS_SIFRA` je nasleđeno. Promena `USERNAME` pripada zasebnoj migraciji.
+
+Forms radi u kontekstu nasleđenog poslovnog korisnika i aktivne komisije. Web će za pripremu zahtevati aktivan centralni nalog, rolu `PGI`, aktivno mapiranje i tačno jedan odgovarajući profil iz `PGI_KOR` preko `SIFRA_PI`, sa `TIP_PRIV_PRIP = 'TEH'` i `TIP_IZV_M = '1'`. Komisija se razrešava preko `PGI_KOR.ID_S_KOM → S_KOM.ID`, uz `S_KOM.STATUS = 'A'` i šifru 1–8. Šifra komisije određuje dozvoljena polja. Odsutan ili višeznačan profil ne dozvoljava upis. `PGI_KOR.STATUS` se privremeno izostavlja zbog nekonzistentnih nasleđenih podataka. `TIP_AKC` je informativan, a T1–T10 i MRC nisu filteri pripreme. Prikaz drugih komisija i obuhvat web čitanja ostaju otvoreni.
+
+## Zaključavanje i istorija
+
+`PGI.PI_MM_LOCK` koordinira web sesije po prvom danu meseca i `ID_S_KOM`, nezavisno od tačke. Ista komisija ima jednu aktivnu sesiju čak i za istog korisnika, dok različite komisije mogu raditi paralelno. Lock nosi `ID_USER` vlasnika, `ID_KOR` poslovnog profila i Oracle `LOCK_TOKEN` konkretne sesije. Trajanje je 5 minuta uz heartbeat na 30 sekundi.
+
+Forms nastavlja da radi mimo aplikativnog lock-a. Zato web pri čuvanju u istoj transakciji proverava lock, fizički zaključava poslovne redove, proverava originalne vrednosti polja koja menja i upisuje podatke i istoriju. Izmena nepovezanog komisijskog polja sama po sebi nije konflikt. Provera originala štiti od prepisivanja ranije Forms izmene. Kasniji Forms upisi i dalje slede postojeća Forms pravila.
+
+`PGI.PI_DD_HIST` i `PGI.PI_DDD_HIST` čuvaju po jedan zapis za stvarno promenjeno polje, stare i nove vrednosti, obavezni `ID_USER`, poslovni `ID_KOR` i `ID_S_KOM`, vreme, izvor i zajednički `ID_OPERACIJE` za batch. Forms izmene nisu obuhvaćene ovim web mehanizmom. Obuhvat čitanja istorije ostaje otvoren. Testovi paketa su evidentirani u napretku, a Go transakcija i stvarni DDL/grantovi predmet su integracione provere.

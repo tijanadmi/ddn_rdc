@@ -29,8 +29,8 @@ func NewPasetoMaker(symmetricKey string) (Maker, error) {
 }
 
 // CreateToken creates a new token for a specific username and duration
-func (maker *PasetoMaker) CreateToken(username string, role []string, duration time.Duration) (string, *Payload, error) {
-	payload, err := NewPayload(username, role, duration)
+func (maker *PasetoMaker) CreateToken(idUser int64, username string, role []string, kind Type, duration time.Duration) (string, *Payload, error) {
+	payload, err := NewPayload(idUser, username, role, kind, duration)
 	if err != nil {
 		return "", payload, err
 	}
@@ -40,7 +40,7 @@ func (maker *PasetoMaker) CreateToken(username string, role []string, duration t
 }
 
 // VerifyToken checks if the token is valid or not
-func (maker *PasetoMaker) VerifyToken(token string) (*Payload, error) {
+func (maker *PasetoMaker) VerifyToken(token string, expected Type) (*Payload, error) {
 	payload := &Payload{}
 
 	err := maker.paseto.Decrypt(token, maker.symmetricKey, payload, nil)
@@ -53,5 +53,8 @@ func (maker *PasetoMaker) VerifyToken(token string) (*Payload, error) {
 		return nil, err
 	}
 
+	if payload.TokenType != expected {
+		return nil, ErrInvalidToken
+	}
 	return payload, nil
 }

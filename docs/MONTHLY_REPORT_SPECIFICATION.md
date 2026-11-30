@@ -1,0 +1,71 @@
+# PGI – specifikacija za Codex
+
+Merodavna za identitet, autorizaciju, autorstvo i zaključavanje je [AUTHORIZATION_SPECIFICATION.md](AUTHORIZATION_SPECIFICATION.md). Pročitati MONTHLY_REPORT_ANALYSIS.md, MONTHLY_REPORT_PROGRESS.md i postojeće BACKEND_CONTEXT.md / FRONTEND_CONTEXT.md. Raditi fazno; ne menjati stare rute, izveštaje ili šemu bez odobrenja. Prvo pregledati stvarni kod i DDL; predloženi nazivi ruta/modela nisu postojeći ugovor.
+
+## Faza 0 – identitet
+
+Analiza postojećeg Go/React toka završena je u dokumentaciji. Ciljno AD potvrđuje identitet, rola daje aplikativni pristup, a poslovni profil određuje operaciju i obuhvat. Jednoznačan aktivni nalog se traži po `AD_USERNAME`. Stabilni `ID_USER` potiče iz `TED.TIS_USERS.ID`. Backend koristi aktivne redove `TED.TIS_USER_SIFRE` po `ID_USER`; jedan korisnik može imati više TIS šifara. `TIS_USERS.TIS_SIFRA` je nasleđeno polje. Usklađivanje `USERNAME` i uklanjanje redundantnih kolona zahteva zasebnu odobrenu migraciju.
+
+Prilagoditi `getUserOptimized` i postojeći profilni endpoint uz proveru potrošača. Razlikovati `sql.ErrNoRows` od greške baze i koristiti fiksne SQL predikate ili allowlist-u. Stabilni ID u JWT-u, konačno ime claim-a, kompatibilnost postojećih tokena i ugovor profilnog endpointa razraditi pre izmene. Refresh mora proveriti aktuelna prava.
+
+## Faza 1 – backend
+
+Zadržati Gin handler → DatabaseRepo → OracleDBRepo, database/sql i go-ora/v2. Predloženi fajlovi su `cmd/api/piMMPreparation_handlers.go`, `repository/oraclerepo/piMMPreparation.go` i `models/preparation_models.go`. Dopuniti interfejs i JWT grupu ruta. Koristiti prefiks `PGI.`.
+
+Za upis backend proverava validirani JWT, `TIS_USERS.STATUS = 'A'`, rolu `PGI`, aktivna mapiranja (`TIS_USER_SIFRE.STATUS = 'A'`) i tačno jedan mesečni profil preko normalizovane `PGI_KOR.SIFRA_PI`. Profil mora imati `TIP_PRIV_PRIP = 'TEH'`, `TIP_IZV_M = '1'` i aktivnu komisiju. `PGI_KOR.ID_S_KOM` referencira `S_KOM.ID`, a `S_KOM.SIFRA` od 1 do 8 određuje polja. Nula profila znači odbijanje upisa, a više od jednog konflikt konfiguracije. `PGI_KOR.STATUS` se privremeno ne proverava. `TIP_AKC` je informativan. T1–T10 i MRC se ne koriste kao filteri pripreme. Identitet, `ID_KOR`, komisiju i prava utvrđuje server. Klijentski poslovni kontekst služi samo kao validiran filter. Korisnik bez TIS šifre može čitati prema postojećim pravilima. Opseg čitanja pripreme ostaje otvoren.
+
+### Matrica izmena
+| S_KOM.SIFRA | PI_DDD | PI_DD |
+|---|---|---|
+| 1 (UP) | KOM1 | — |
+| 2 (ZAM) | KOM2, TEKST; OPIST4 samo T4 | OPIS, NAPOMENA_ZAM, ID_S_VRPD_ZAM |
+| 3 (VN/VNO) | KOM3 | NAPOMENA_VNO, ID_S_VRPD_VNO, TRAJ_VNO |
+| 4 (DV) | KOM4 | NAPOMENA_DV, ID_S_VRPD_DV, TRAJ_DV |
+| 5–8 | Odgovarajući KOM5–KOM8 | — |
+
+Matrica korekcija potvrđena za T1; za T3 i eventualno T2 ne omogućavati dodatne korekcije dok se ne potvrde. ZAM jedina menja zajedničke tekstove; T4 samo PI_DDD. Originalne vrste i trajanja ostaju netaknuti. Nema dodavanja/brisanja događaja. SQL kolone birati isključivo iz serverske whitelist-e; bind svih vrednosti. Odbiti nedozvoljena polja, ne ignorisati ih.
+
+### Predloženi API (uskladiti sa postojećim konvencijama)
+- `GET /mesecni/priprema/komisije` vraća serverski utvrđen pristup, komisiju i prava po poljima.
+- `GET /mesecni/priprema?month=3&year=2020&tipd=1` vraća autorizovane grupe, `totalGroups` i `totalRows`. T4 koristi poseban model i izvor bez `PI_DD` redova. Opseg prikaza ostaje otvoren.
+- `GET /mesecni/priprema/lock` vraća dozvoljeno stanje bez tuđeg tokena. `POST /mesecni/priprema/lock` eksplicitno preuzima lock i vraća token sesije. `PUT /mesecni/priprema/lock/heartbeat` održava ga, a `DELETE /mesecni/priprema/lock` idempotentno oslobađa odgovarajući red.
+- `PATCH /mesecni/priprema` čuva atomski batch grupa i redova sa tokenom, periodom, tačkom i originalnim i novim vrednostima. Prava i autor se utvrđuju serverom.
+- `GET /mesecni/priprema/istorija` predviđa autorizovan paginiran pregled po ključu grupe ili `ID_PI_DD`. Tačan obuhvat čitanja ostaje otvoren.
+- `GET /mesecni/priprema/objekat` predviđa pregled povezanih tačaka 1–3. Izmene kroz ovaj ekran čekaju potvrdu pravila.
+
+Datumi grupe moraju očuvati tačan Oracle ključ; proveriti da li DATIZV ima vreme pre korišćenja date-only formata. Period filter >= početak meseca i < početak sledećeg. Sort DATIZV, ID_S_TIPD, ID1, ID2, VREPOC, ID_PI_DD; broj grupe DENSE_RANK ili grupisanje u Go. NUMBER(19) ID prenositi kao decimalni string radi JS preciznosti. JSON razlikuje izostavljeno polje (bez izmene) od null (brisanje vrednosti). TEKST CLOB čitati bez truncation; po potrebi lazy load. Trajanje string, ne time-of-day. Proveriti Oracle BYTE limite, LOV validnost i trostanje. Za T3 ne pretvarati DD:HH u HH:MM. T2 opciono.
+
+### Zaključavanje
+
+`PGI.PI_MM_LOCK` ima PK `(PERIOD, ID_S_KOM)` i kolone `ID_USER` (centralni vlasnik), `ID_KOR` (poslovni profil), `LOCK_TOKEN`, `DAT_LOCK`, `DAT_HEARTBEAT` i `DAT_EXPIRE`. Period je prvi dan meseca. Lock važi 5 minuta, heartbeat je na 30 sekundi. Jedan lock pokriva sve tačke za istu komisiju i mesec. Različite komisije rade nezavisno. Oracle generiše token konkretne sesije rada, a istekli lock se može preuzeti novim tokenom. Token ne izlagati drugim korisnicima i ne logovati ga.
+
+`PGI.PI_MM_LOCK_PR` radi kao `AUTHID DEFINER`, bez `COMMIT` i `ROLLBACK`. Usaglašeni javni interfejs:
+
+```sql
+ACQUIRE_LOCK(P_PERIOD IN DATE, P_ID_USER IN INTEGER,
+             P_LOCK_TOKEN OUT VARCHAR2);
+HEARTBEAT(P_PERIOD IN DATE, P_ID_USER IN INTEGER,
+          P_LOCK_TOKEN IN VARCHAR2);
+CHECK_LOCK(P_PERIOD IN DATE, P_ID_USER IN INTEGER,
+           P_LOCK_TOKEN IN VARCHAR2);
+RELEASE_LOCK(P_PERIOD IN DATE, P_ID_USER IN INTEGER,
+             P_LOCK_TOKEN IN VARCHAR2);
+```
+
+ACQUIRE, HEARTBEAT i CHECK ponovo razrešavaju profil i komisiju. CHECK koristi `FOR UPDATE WAIT 5` i proverava vlasnika, profil, token i istek. RELEASE briše samo odgovarajući period, korisnika i token. Idempotentan je i radi nakon opoziva poslovnih prava. Go pozivalac upravlja transakcijom. Acquire, heartbeat i release koriste kratke transakcije. Proveriti instalirani DDL, potpise i grantove pre implementacije.
+
+### Transakcije, konkurentnost i istorija
+
+Validirati zahtev i razrešiti aktuelna prava. U jednoj `sql.Tx` pozvati `CHECK_LOCK` sa serverskim `ID_USER`, zaključati poslovne redove doslednim redosledom, proveriti period, tačku, ključeve, dozvoljena polja i originalne vrednosti. Proveru originala raditi pod fizičkim zaključavanjem za relevantna polja. Promena nepovezanog komisijskog polja sama po sebi nije konflikt. Različite komisije mogu kratko čekati na isti fizički red, a ciljane izmene čuvaju tuđe kolone. Forms radi mimo aplikativnog lock-a, pa je ova optimistička provera obavezna i ne sprečava kasnije Forms upise. Proveriti CLOB poređenje, NULL/razmak, semantiku `DATIZM` i validaciju istorijski praznog `TEKST`.
+
+Poslovni UPDATE i upis istorije izvršiti u istoj `sql.Tx` kao `CHECK_LOCK`; commit ide tek po uspehu svih koraka. Svaka greška poništava ceo batch. `PGI.PI_DD_HIST` identifikuje detalj preko `ID_PI_DD`, a `PGI.PI_DDD_HIST` grupu preko `DATIZV, ID_S_TIPD, ID1`. Evidentirati samo stvarno promenjena polja, sa CLOB starom i novom vrednošću, obaveznim `ID_USER`, poslovnim `ID_KOR` i `ID_S_KOM`, vremenom, akcijom, web izvorom i zajedničkim `ID_OPERACIJE`. Autor i kontekst dolaze sa servera. Forms izmene nisu u ovoj istoriji.
+
+Predloženi ugovor grešaka je 401 za izostalu autentifikaciju, `ORA-20051 → 403`, `ORA-20052/20053/20054 i ORA-30006 → 409`, `ORA-20055 → 400`. Konflikt originalnih vrednosti daje 409, a neočekivane greške odgovarajući 5xx bez internih SQL detalja.
+
+## Faza 2 – frontend
+Postojeći JS/React 19, Vite, React Router, TanStack Query v5, styled-components i shared UI/API. Nova stavka menija Priprema mesečnog izveštaja, ruta /mesecni/priprema; postojeći pregledi netaknuti. Predloženi pages/MonthlyPreparation.jsx, features/monthlyPreparation/, services/apiMMPreparation.js; proveriti stvarnu lokaciju shared API. Koristiti apiFetch (credentials/refresh), postojeći useUser i UI komponente. Query namespace ['pgi','mesecni','priprema', ...]; ne mešati postojeće ključeve.
+
+Period mesec/godina; tabovi T1/T3/T4, T2 opciono. Zajednički header, status komisije i lease, broj grupa/redova, izabrani red, save/cancel, istorija. T1/T3 zajednička tabela sa konfiguracijom kolona; T4 posebna tabela MRC i tekst. Obuhvat prikaza drugih komisija ostaje otvoren, a samo sopstveni izbor je izmenljiv; izbor na nivou grupe, ne detalja. Lokalni draft sa originalnim vrednostima; bez automatskog snimanja. Read-only pregled bez lock-a za korisnika sa pravom čitanja. Eksplicitno započeti pripremu. Heartbeat je na 30 s, istek nakon 5 min. Pri gubitku mreže ili nepotvrđenom lock-u onemogućiti čuvanje, sačuvati draft i omogućiti proveru stanja po povratku veze. Pri 409 postupiti prema uzroku i sačuvati draft za poređenje. Osloboditi lock pri završetku. Izlazak iz stranice je best effort. Drugi browser tab ne preuzima aktivni lock automatski. Ne oslanjati se na frontend kao bezbednosnu kontrolu. Upozoriti na nesnimljene izmene pri promeni perioda/izlasku; lease isti kroz tabove istog meseca. Posle save invalidirati relevantne query-je; ne pregaziti draft refetch-om. Editor TEKST u modalu, OPIS i komisijska napomena uz izabrani red; T4 OPIST4. Odnos OPIS/TEKST i pravila kombinovanog izveštaja ostaju otvoreni. Prikaz praznog T2 ako se uvede.
+
+## Faza 3 – testovi
+Referentni mart 2020: T1 57 grupa/80 redova, T3 14/14, T4 13/13, T2 0/0. Test prava svake komisije, pokušaj izmene tuđih polja, falsifikovan korisnik/token, dva korisnika iste komisije, različite komisije, expiry/heartbeat/release, konflikt Forms izmene, rollback podataka i istorije, CLOB i null/space, granice perioda, stabilno grupisanje, T3 dugo trajanje, T4 bez detalja, regresija postojećih login/report/PDF/Excel ruta. Testirati sa TED servisnim nalogom. Ne koristiti produkciju za testove. Oracle paket ima 12 izvršenih provera prema evidenciji napretka. Web integracioni testovi još predstoje, uključujući pasivan nalog, neaktivno mapiranje, neaktivnu komisiju, dnevni i mesečni profil istog naloga, višeznačnost, opoziv prava, zajedničku sql.Tx, ORA-30006, gubitak mreže i više tabova.

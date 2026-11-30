@@ -18,6 +18,9 @@ import (
 var testRepo repository.DatabaseRepo
 
 func TestMain(m *testing.M) {
+	if os.Getenv("TIS_ORACLE_TEST") != "1" {
+		os.Exit(m.Run())
+	}
 	config, err := util.LoadConfig("../..")
 	if err != nil {
 		log.Fatal("cannot load config:", err)

@@ -5,19 +5,18 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tijanadmi/ddn_rdc/models"
 )
 
 func TestGetUser(t *testing.T) {
-	testUser := models.User{
-		Username: "test",
-		/*Password: "test",*/
+	if testRepo == nil {
+		t.Skip("requires TIS_ORACLE_TEST=1 with a verified test-only Oracle configuration")
 	}
-	user1, err := testRepo.GetUserByUsername(context.Background(), testUser.Username)
+	const username = "test"
+	user1, err := testRepo.GetUserByUsername(context.Background(), username)
 	require.NoError(t, err)
 	require.NotEmpty(t, user1)
 
-	require.Equal(t, user1.Username, testUser.Username)
+	require.Equal(t, user1.Username, username)
 
 	//hashedPassword, _ := util.HashPassword(testUser.Password)
 

@@ -296,24 +296,25 @@ type PoljaLOV struct {
 }
 
 // User is the type for users
-type User struct {
-	ID       int
+type AuthUser struct {
+	IDUser   int64
 	Username string
-	//Password string
 	FullName string
-	// Role     []string
-	Roles []Role
+	Roles    []Role
+}
+
+type User struct {
+	AuthUser
+	TISSifre []string
+	DDN      *DDNData
+	TDN      *TDNData
+	PGI      *PGIData
 }
 
 type Role struct {
 	ID   int
 	Code string
 	Name string
-
-	// dodatni podaci
-	DDN DDNData
-	TDN TDNData
-	PGI PGIData
 }
 
 type UserRole struct {

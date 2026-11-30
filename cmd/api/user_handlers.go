@@ -1,7 +1,8 @@
 package api
 
 import (
-	"fmt"
+	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 	"time"
@@ -9,85 +10,28 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/tijanadmi/ddn_rdc/models"
+	"github.com/tijanadmi/ddn_rdc/repository"
+	"github.com/tijanadmi/ddn_rdc/token"
 	"github.com/tijanadmi/ddn_rdc/util"
 )
 
-type createUserRequest struct {
-	Username string `json:"username" binding:"required,alphanum"`
-	Password string `json:"password" binding:"required,min=6"`
-	FullName string `json:"full_name" binding:"required"`
-	Email    string `json:"email" binding:"required,email"`
-}
-
 type userResponse struct {
-	Username string `json:"username"`
-	FullName string `json:"full_name"`
-	// Role     []string `json:"user_role"`
-	Role []string `json:"user_role"`
-
-	DDN *models.DDNData `json:"ddn,omitempty"`
-	TDN *models.TDNData `json:"tdn,omitempty"`
-	PGI *models.PGIData `json:"pgi,omitempty"`
+	IDUser   int64           `json:"user_id"`
+	Username string          `json:"username"`
+	FullName string          `json:"full_name"`
+	Role     []string        `json:"user_role"`
+	TISSifre []string        `json:"tis_sifre"`
+	DDN      *models.DDNData `json:"ddn,omitempty"`
+	TDN      *models.TDNData `json:"tdn,omitempty"`
+	PGI      *models.PGIData `json:"pgi,omitempty"`
 }
-
-// func newUserResponse(user *models.User) userResponse {
-// 	return userResponse{
-// 		Username: user.Username,
-// 		FullName: user.FullName,
-// 		Role:     user.Roles,
-// 	}
-// }
-
-// func newUserResponse(user *models.User) userResponse {
-// 	// Napravi slice stringova iz Role.Code
-// 	var roleCodes []string
-// 	for _, r := range user.Roles {
-// 		roleCodes = append(roleCodes, r.Code)
-// 	}
-
-// 	return userResponse{
-// 		Username: user.Username,
-// 		FullName: user.FullName,
-// 		Role:     roleCodes, // samo Code svake role
-// 	}
-// }
 
 func newUserResponse(user *models.User) userResponse {
-	var roleCodes []string
-	resp := userResponse{
-		Username: user.Username,
-		FullName: user.FullName,
+	return userResponse{
+		IDUser: user.IDUser, Username: user.Username, FullName: user.FullName,
+		Role: getRoleCodes(user.Roles), TISSifre: append([]string{}, user.TISSifre...),
+		DDN: user.DDN, TDN: user.TDN, PGI: user.PGI,
 	}
-
-	// mapa: code -> funkcija koja popunjava response
-	roleHandlers := map[string]func(r models.Role){
-		"DDN": func(r models.Role) {
-			if r.DDN.TipPrivPrip != "" {
-				resp.DDN = &r.DDN
-			}
-		},
-		"TDN": func(r models.Role) {
-			if r.TDN.TipPrivPrip != "" {
-				resp.TDN = &r.TDN
-			}
-		},
-		"PGI": func(r models.Role) {
-			if r.PGI.TipPrivPrip != "" {
-				resp.PGI = &r.PGI
-			}
-		},
-	}
-
-	for _, r := range user.Roles {
-		roleCodes = append(roleCodes, r.Code)
-
-		if handler, ok := roleHandlers[r.Code]; ok {
-			handler(r)
-		}
-	}
-
-	resp.Role = roleCodes
-	return resp
 }
 
 type loginUserRequest struct {
@@ -106,239 +50,115 @@ type loginUserResponse struct {
 
 func getRoleCodes(roles []models.Role) []string {
 	var codes []string
-	for _, r := range roles {
-		codes = append(codes, r.Code)
+	for _, role := range roles {
+		codes = append(codes, role.Code)
 	}
 	return codes
 }
 
-func (server *Server) loginUser(ctx *gin.Context) {
+func rejectedUser(err error) bool {
+	return errors.Is(err, sql.ErrNoRows) || errors.Is(err, repository.ErrInactiveUser) ||
+		errors.Is(err, repository.ErrAmbiguousUser)
+}
 
+func authInfrastructureError(ctx *gin.Context, operation string) {
+	log.Printf("authentication infrastructure failure during %s", operation)
+	ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "servis trenutno nije dostupan"})
+}
+
+func (server *Server) loginUser(ctx *gin.Context) {
+	ctx.Header("Cache-Control", "no-store")
 	var req loginUserRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, errorResponse(err))
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "neispravan zahtev za prijavu"})
 		return
 	}
 
-	// 1. Lokalna provera (da li korisnik uopšte ima pravo pristupa aplikaciji)
-	user, err := server.store.GetUserByUsername(ctx, req.Username)
-
+	err := server.authenticateLDAP(util.LDAPConfig{
+		Servers: server.config.LDAPServers,
+		Port:    server.config.LDAPPort,
+		Domain:  server.config.LDAPDomain,
+		Timeout: 5 * time.Second,
+	}, req.Username, req.Password)
+	if errors.Is(err, util.ErrInvalidCredentials) {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "neuspešna prijava"})
+		return
+	}
 	if err != nil {
-		log.Printf("User %s not found in application database", req.Username)
-		ctx.JSON(http.StatusForbidden, errorResponse(fmt.Errorf("neuspešna prijava")))
+		authInfrastructureError(ctx, "LDAP bind")
 		return
 	}
 
-	/*err = util.CheckPassword(req.Password, user.Password)
-	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, errorResponse(err))
+	user, err := server.store.GetUserByUsername(ctx.Request.Context(), req.Username)
+	if rejectedUser(err) {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "neuspešna prijava"})
 		return
-	}*/
-
-	// 2. AD AUTHENTICATION
-	err = util.AuthenticateLDAP(
-		util.LDAPConfig{
-			Servers: server.config.LDAPServers,
-			Port:    server.config.LDAPPort,
-			Domain:  server.config.LDAPDomain,
-			Timeout: 5 * time.Second,
-		},
-		req.Username,
-		req.Password,
-	)
-
-	// 3. obrada grešaka iz LDAP autentifikacije
-	if err != nil {
-
-		switch err {
-
-		case util.ErrInvalidCredentials:
-			log.Printf("Invalid credentials for user %s", req.Username)
-			ctx.JSON(http.StatusUnauthorized,
-				errorResponse(fmt.Errorf("neuspešna prijava")))
-			return
-
-		case util.ErrLDAPUnavailable:
-			log.Printf("LDAP unavailable while logging user %s", req.Username)
-			ctx.JSON(http.StatusServiceUnavailable,
-				errorResponse(fmt.Errorf("servis trenutno nije dostupan")))
-			return
-
-		default:
-			log.Printf("Unknown LDAP error for user %s: %v", req.Username, err)
-			ctx.JSON(http.StatusInternalServerError,
-				errorResponse(fmt.Errorf("neuspešna prijava")))
-			return
-		}
 	}
-
-	// 4. JWT
-	roleCodes := getRoleCodes(user.Roles)
-
-	accessToken, accessPayload, err := server.tokenMaker.CreateToken(
-		user.Username,
-		roleCodes,
-		server.config.AccessTokenDuration,
-	)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		authInfrastructureError(ctx, "central user profile lookup")
 		return
 	}
 
-	refreshToken, _, err := server.tokenMaker.CreateToken(
-		user.Username,
-		roleCodes,
-		server.config.RefreshTokenDuration,
-	)
+	accessToken, payload, err := server.issueAuthCookies(ctx, &user.AuthUser)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, errorResponse(err))
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "neuspešno izdavanje tokena"})
 		return
 	}
-
-	// kod koji radi za produkciju
-
-	http.SetCookie(ctx.Writer, &http.Cookie{
-		Name:     "access_token",
-		Value:    accessToken,
-		Path:     "/",
-		Domain:   server.config.FrontendDomain,
-		MaxAge:   int(server.config.AccessTokenDuration.Seconds()),
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,       // ⬅ radi bez HTTPS inace ako je HTTPS http.SameSiteNoneMode
-		Secure:   server.config.SecureCookie, // ⬅ važno za HTTP inace je true ako je HTTPS
-	})
-	http.SetCookie(ctx.Writer, &http.Cookie{
-		Name:     "refresh_token",
-		Value:    refreshToken,
-		Path:     "/",
-		Domain:   server.config.FrontendDomain,
-		MaxAge:   int(server.config.RefreshTokenDuration.Seconds()),
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,       // ⬅ radi bez HTTPS inace ako je HTTPS http.SameSiteNoneMode
-		Secure:   server.config.SecureCookie, // ⬅ važno za HTTP inace je true ako je HTTPS
-	})
-
-	rsp := loginUserResponse{
-		//SessionID:             session.ID,
+	ctx.JSON(http.StatusOK, loginUserResponse{
 		AccessToken:          accessToken,
-		AccessTokenExpiresAt: accessPayload.ExpiredAt,
-		//RefreshToken:          refreshToken,
-		//RefreshTokenExpiresAt: refreshPayload.ExpiredAt,
-		User: newUserResponse(user),
-	}
-
-	ctx.JSON(http.StatusOK, rsp)
-
+		AccessTokenExpiresAt: payload.ExpiredAt,
+		User:                 newUserResponse(user),
+	})
 }
 
 func (server *Server) logoutUser(ctx *gin.Context) {
-	// Clear the access_token cookie
-
-	/*var UserLogout struct {
-		UserId string `json:"user_id"`
-	}*/
-
-	/*err := ctx.ShouldBindJSON(&UserLogout)
-	if err != nil {
-		ctx.JSON(http.StatusBadRequest, errorResponse(fmt.Errorf("invalid request payload")))
-		return
-	}*/
-
-	// key := ctx.Get("authorizationPayloadKey")
-
-	// fmt.Println("User ID from Logout request:", key.ID)
-
-	// kod za localhost
-
-	/*http.SetCookie(ctx.Writer, &http.Cookie{
-		Name:  "access_token",
-		Value: "",
-		Path:  "/",
-		// Domain:   "localhost",
-		MaxAge:   -1,
-		Secure:   true,
-		HttpOnly: true,
-		SameSite: http.SameSiteNoneMode,
-	})
-
-	http.SetCookie(ctx.Writer, &http.Cookie{
-		Name:     "refresh_token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		Secure:   true,
-		HttpOnly: true,
-		SameSite: http.SameSiteNoneMode,
-	})*/
-
-	// kod za produkciju
-
-	http.SetCookie(ctx.Writer, &http.Cookie{
-		Name:     "access_token",
-		Value:    "",
-		Path:     "/",
-		Domain:   server.config.FrontendDomain,
-		MaxAge:   -1,
-		Secure:   server.config.SecureCookie, // ⬅ važno za HTTP inace je true ako je HTTPS
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, // ⬅ radi bez HTTPS inace ako je HTTPS http.SameSiteNoneMode
-	})
-
-	http.SetCookie(ctx.Writer, &http.Cookie{
-		Name:     "refresh_token",
-		Value:    "",
-		Path:     "/",
-		Domain:   server.config.FrontendDomain,
-		MaxAge:   -1,
-		Secure:   server.config.SecureCookie,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
-
+	server.clearAuthCookies(ctx)
 	ctx.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
 }
 
-type GetUserByTokenRequest struct {
-	AccessToken string `json:"access_token" binding:"required"`
+func (server *Server) GetUserByToken(ctx *gin.Context) {
+	ctx.Header("Cache-Control", "no-store")
+	payload, ok := authenticatedUser(ctx)
+	if !ok {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
+		return
+	}
+	user, err := server.store.GetUserByID(ctx.Request.Context(), payload.IDUser)
+	if rejectedUser(err) {
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
+		return
+	}
+	if err != nil {
+		authInfrastructureError(ctx, "central user profile lookup")
+		return
+	}
+	ctx.JSON(http.StatusOK, newUserResponse(user))
 }
 
-func (server *Server) GetUserByToken(ctx *gin.Context) {
-
-	token, err := util.GetAccessToken(ctx)
+func (server *Server) issueAuthCookies(ctx *gin.Context, user *models.AuthUser) (string, *token.Payload, error) {
+	roles := getRoleCodes(user.Roles)
+	access, payload, err := server.tokenMaker.CreateToken(user.IDUser, user.Username, roles, token.Access, server.config.AccessTokenDuration)
 	if err != nil {
-		ctx.JSON(http.StatusUnauthorized, errorResponse(fmt.Errorf("nije pronađen access token u cookie-ju: %w", err)))
-		return
+		return "", nil, err
 	}
-
-	// fmt.Println("access token je ", token)
-	payload, err := server.tokenMaker.VerifyToken(token)
+	refresh, _, err := server.tokenMaker.CreateToken(user.IDUser, user.Username, roles, token.Refresh, server.config.RefreshTokenDuration)
 	if err != nil {
-		fmt.Println(err)
-		ctx.JSON(http.StatusBadRequest, errorResponse(err))
-		return
+		return "", nil, err
 	}
-	// fmt.Println(payload)
+	server.setAuthCookie(ctx, "access_token", access, int(server.config.AccessTokenDuration.Seconds()))
+	server.setAuthCookie(ctx, "refresh_token", refresh, int(server.config.RefreshTokenDuration.Seconds()))
+	return access, payload, nil
+}
 
-	user, err := server.store.GetUserByUsername(ctx, payload.Username)
-	if err != nil {
-		return
-	}
+func (server *Server) setAuthCookie(ctx *gin.Context, name, value string, maxAge int) {
+	http.SetCookie(ctx.Writer, &http.Cookie{
+		Name: name, Value: value, MaxAge: maxAge,
+		Domain: server.config.FrontendDomain, Path: "/",
+		Secure: server.config.SecureCookie, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	})
+}
 
-	// fmt.Println(user)
-
-	// Mapiramo Role -> []string (samo Code)
-	var roleCodes []string
-	for _, r := range user.Roles {
-		roleCodes = append(roleCodes, r.Code)
-	}
-
-	// rsp := userResponse{
-	// 	Username: user.Username,
-	// 	FullName: user.FullName,
-	// 	Role:     roleCodes,
-	// }
-
-	rsp := newUserResponse(user)
-
-	ctx.JSON(http.StatusOK, rsp)
+func (server *Server) clearAuthCookies(ctx *gin.Context) {
+	server.setAuthCookie(ctx, "access_token", "", -1)
+	server.setAuthCookie(ctx, "refresh_token", "", -1)
 }

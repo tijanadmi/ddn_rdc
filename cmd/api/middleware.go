@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -9,61 +8,27 @@ import (
 	"github.com/tijanadmi/ddn_rdc/util"
 )
 
-const (
-	authorizationHeaderKey  = "authorization"
-	authorizationTypeBearer = "bearer"
-	authorizationPayloadKey = "authorization_payload"
-)
+const authorizationPayloadKey = "authorization_payload"
 
-// AuthMiddleware creates a gin middleware for authorization
+func authenticatedUser(ctx *gin.Context) (*token.Payload, bool) {
+	value, _ := ctx.Get(authorizationPayloadKey)
+	payload, ok := value.(*token.Payload)
+	return payload, ok && payload != nil
+}
+
 func authMiddleware(tokenMaker token.Maker) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		/*authorizationHeader := ctx.GetHeader(authorizationHeaderKey)
-
-		if len(authorizationHeader) == 0 {
-			err := errors.New("authorization header is not provided")
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, errorResponse(err))
+		raw, err := util.GetAccessToken(ctx)
+		if err != nil || raw == "" {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
 			return
 		}
-
-		fields := strings.Fields(authorizationHeader)
-		if len(fields) < 2 {
-			err := errors.New("invalid authorization header format")
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, errorResponse(err))
-			return
-		}
-
-		authorizationType := strings.ToLower(fields[0])
-		if authorizationType != authorizationTypeBearer {
-			err := fmt.Errorf("unsupported authorization type %s", authorizationType)
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, errorResponse(err))
-			return
-		}*/
-		token, err := util.GetAccessToken(ctx)
+		payload, err := tokenMaker.VerifyToken(raw, token.Access)
 		if err != nil {
-			// fmt.Println("Error getting access token:", err)
-			ctx.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
-			ctx.Abort()
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
 			return
 		}
-		if token == "" {
-			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "No token provided"})
-			ctx.Abort()
-			return
-		}
-		accessToken := token
-		// fmt.Println("Pre verify token:", err)
-		//accessToken := fields[1]
-		payload, err := tokenMaker.VerifyToken(accessToken)
-		if err != nil {
-			fmt.Println("Uhvacena greska kod verify token:", err)
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, errorResponse(err))
-			return
-		}
-		// fmt.Println("Posle verify token:", err)
 		ctx.Set(authorizationPayloadKey, payload)
-		// c.Set("userId", claims.UserId)
-		// c.Set("role", claims.Role)
 		ctx.Next()
 	}
 }

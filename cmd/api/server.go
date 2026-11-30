@@ -14,10 +14,11 @@ import (
 
 // Server serves HTTP requests for our banking service.
 type Server struct {
-	config     util.Config
-	store      db.DatabaseRepo
-	tokenMaker token.Maker
-	router     *gin.Engine
+	config           util.Config
+	store            db.DatabaseRepo
+	tokenMaker       token.Maker
+	authenticateLDAP func(util.LDAPConfig, string, string) error
+	router           *gin.Engine
 }
 
 // NewServer creates a new HTTP server and set up routing.
@@ -28,9 +29,10 @@ func NewServer(config util.Config, store db.DatabaseRepo) (*Server, error) {
 	}
 
 	server := &Server{
-		config:     config,
-		store:      store,
-		tokenMaker: tokenMaker,
+		config:           config,
+		store:            store,
+		tokenMaker:       tokenMaker,
+		authenticateLDAP: util.AuthenticateLDAP,
 	}
 	/*if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
 		v.RegisterValidation("currency", validCurrency)
