@@ -45,7 +45,10 @@ Ovi rezultati pokrivaju Oracle paket. Go `sql.Tx` sa CHECK_LOCK, poslovnim upiso
 - [x] Podfaza A – pregled koda i odobren plan.
 - [x] Podfaza B – implementiran Go tok sa centralnim ID-em, tipiziranim tokenima, osvežavanjem aktuelnih rola i profilom preko aktivnih mapiranja.
 - [x] Izvršen gofmt i uspešan `go build ./...`.
-- [ ] Izvršiti automatizovane testove na odobrenom runner-u. `go test -v ./...` je kompajlirao testne binarne fajlove, a Windows Application Control je blokirao pokretanje. Oracle integracija je bila isključena.
+- [x] Korisnica je na kućnom računaru potvrdila uspešne automatizovane testove: `go test -v ./token`, `go test -v ./cmd/api`, `TestCentralUserResolution` (5/5 podtestova) i `TestBusinessProfileUsesActiveMappings` (4/4 podtestova). Prijavljena zvanična instalacija je Go 1.27.4, uz uključen Smart App Control.
+- [x] `TestGetUser` čita `TIS_ORACLE_TEST_USERNAME` i proverava tačno AD ime i pozitivan `IDUser`. Integracioni režim bez imena prekida se pre Oracle konekcije.
+- [x] 91.1.C.3.3.A – Korisnica je nakon izmena TestMain i TestGetUser ponovo izvršila izolovane repository testove. TestCentralUserResolution: PASS (5/5 podtestova). TestBusinessProfileUsesActiveMappings: PASS (4/4 podtestova). Ukupno trajanje 9.314 s. Go 1.27.4, Windows amd64, TIS_ORACLE_TEST=0. Windows Application Control nije blokirao izvršavanje.
+- [ ] Izvršiti 91.1.C.3.3.B i naredne integracione korake na poslovnom računaru prema [vodiču za integraciono testiranje](PHASE_91_1_INTEGRATION_TEST_GUIDE.md).
 - [ ] Integraciono potvrditi AD i Oracle, preciznost i opseg `TED.TIS_USERS.ID`, grantove i SQL ponašanje, postojeće browser sesije i kontrolisanu ponovnu prijavu. Proveriti i trku zakašnjelog odgovora koji briše cookie-je posle nove prijave u drugom tabu.
 
 ## Sledeće faze

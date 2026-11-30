@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +21,9 @@ var testRepo repository.DatabaseRepo
 func TestMain(m *testing.M) {
 	if os.Getenv("TIS_ORACLE_TEST") != "1" {
 		os.Exit(m.Run())
+	}
+	if strings.TrimSpace(os.Getenv(oracleTestUsernameEnv)) == "" {
+		log.Fatalf("%s is required when TIS_ORACLE_TEST=1", oracleTestUsernameEnv)
 	}
 	config, err := util.LoadConfig("../..")
 	if err != nil {
