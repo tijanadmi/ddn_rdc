@@ -4,7 +4,7 @@ Merodavna za identitet, autorizaciju, autorstvo i zaključavanje je [AUTHORIZATI
 
 ## Faza 0 – identitet
 
-Analiza postojećeg Go/React toka završena je u dokumentaciji. Ciljno AD potvrđuje identitet, rola daje aplikativni pristup, a poslovni profil određuje operaciju i obuhvat. Jednoznačan aktivni nalog se traži po `AD_USERNAME`. Stabilni `ID_USER` potiče iz `TED.TIS_USERS.ID`. Backend koristi aktivne redove `TED.TIS_USER_SIFRE` po `ID_USER`; jedan korisnik može imati više TIS šifara. `TIS_USERS.TIS_SIFRA` je nasleđeno polje. Usklađivanje `USERNAME` i uklanjanje redundantnih kolona zahteva zasebnu odobrenu migraciju.
+Analiza postojećeg Go/React toka završena je u dokumentaciji. Ciljno AD potvrđuje identitet, poslovni profil određuje poslovni pristup, operaciju i obuhvat, uz centralnu rolu gde je usaglašena. Jednoznačan aktivni nalog se traži po `AD_USERNAME`. Stabilni `ID_USER` potiče iz `TED.TIS_USERS.ID`. Backend koristi aktivne redove `TED.TIS_USER_SIFRE` po `ID_USER`; jedan korisnik može imati više TIS šifara. `TIS_USERS.TIS_SIFRA` je nasleđeno polje. Usklađivanje `USERNAME` i uklanjanje redundantnih kolona zahteva zasebnu odobrenu migraciju.
 
 Prilagoditi `getUserOptimized` i postojeći profilni endpoint uz proveru potrošača. Razlikovati `sql.ErrNoRows` od greške baze i koristiti fiksne SQL predikate ili allowlist-u. Stabilni ID u JWT-u, konačno ime claim-a, kompatibilnost postojećih tokena i ugovor profilnog endpointa razraditi pre izmene. Refresh mora proveriti aktuelna prava.
 

@@ -67,7 +67,7 @@ Listovni odgovor sadrži `dogadjaji` i `total`. Paginirane rute zahtevaju `page_
 
 ## Usaglašeni cilj autorizacije
 
-Merodavna je [AUTHORIZATION_SPECIFICATION.md](AUTHORIZATION_SPECIFICATION.md). AD potvrđuje identitet, aplikativna rola daje pristup aplikaciji, a poslovni profil određuje pravo i obuhvat operacije. Backend razrešava jednoznačan aktivni centralni nalog (`TED.TIS_USERS.STATUS = 'A'`) preko `AD_USERNAME`. Trajni identitet je `TED.TIS_USERS.ID` (`ID_USER`). Jedan nalog može imati više aktivnih TIS šifara preko `TED.TIS_USER_SIFRE`. Nasleđeno `TIS_USERS.TIS_SIFRA` i AD ime se ne koriste za poslovno mapiranje. Usklađivanje `USERNAME` sa AD imenom pripada odobrenoj zasebnoj migraciji.
+Merodavna je [AUTHORIZATION_SPECIFICATION.md](AUTHORIZATION_SPECIFICATION.md). AD potvrđuje identitet, centralna rola daje aplikativno ovlašćenje prema pravilima operacije, a poslovni profil određuje poslovni pristup, pravo i obuhvat. Backend razrešava jednoznačan aktivni centralni nalog (`TED.TIS_USERS.STATUS = 'A'`) preko `AD_USERNAME`. Trajni identitet je `TED.TIS_USERS.ID` (`ID_USER`). Jedan nalog može imati više aktivnih TIS šifara preko `TED.TIS_USER_SIFRE`. Nasleđeno `TIS_USERS.TIS_SIFRA` i AD ime se ne koriste za poslovno mapiranje. Usklađivanje `USERNAME` sa AD imenom pripada odobrenoj zasebnoj migraciji.
 
 Faza 91.1 uvodi centralni identitet, tipizirane tokene, aktuelne role pri obnovi i profil preko aktivnih mapiranja. Za narednu poslovnu autorizaciju backend pri upisu i osetljivim operacijama ponovo proverava nalog, rolu, aktivna mapiranja, jednoznačan odgovarajući profil i poslovni obuhvat. Korisnik bez TIS šifre može čitati prema postojećim pravilima.
 
@@ -82,3 +82,24 @@ Zadržati Gin i `DatabaseRepo` / `OracleDBRepo`. Dodati namenske rute u autentif
 Pozvati `PGI.PI_MM_LOCK_PR` sa periodom i serverskim `ID_USER`. Oracle vraća token pri `ACQUIRE_LOCK`; `HEARTBEAT`, `CHECK_LOCK` i `RELEASE_LOCK` primaju taj token. Paket nema `COMMIT` ni `ROLLBACK`. Pri čuvanju obavezno izvršiti `CHECK_LOCK` (`FOR UPDATE WAIT 5`), poslovne izmene i upis istorije u istoj `sql.Tx`. Zaključati poslovne redove u doslednom redosledu i pod zaključavanjem proveriti originalne vrednosti relevantnih polja. Forms može pisati mimo aplikativnog lock-a. U istoriji evidentirati stvarne promene sa obaveznim `ID_USER`, poslovnim `ID_KOR` i `ID_S_KOM` i zajedničkim `ID_OPERACIJE`. Greška bilo kog koraka poništava ceo upis.
 
 Predloženi HTTP ugovor je `ORA-20051 → 403`, `ORA-20052/20053/20054 i ORA-30006 → 409`, `ORA-20055 → 400`. Konflikt originalnih vrednosti takođe daje 409. Koristiti 401 za neuspešnu autentifikaciju i odgovarajući 5xx za neočekivane greške, bez SQL detalja u odgovoru. Oracle paket je testiran u testnoj bazi prema evidenciji. Go pozivi, zajednička transakcija i HTTP mapiranje čekaju implementaciju i integracionu proveru.
+
+## Potvrde i tehnički dug posle C.12
+
+Dana 03.12.2026. pozitivan AD login, Oracle čitanje, centralni profil, obnova rola, opoziv pristupa profilu i refresh-u pri pasivnom nalogu i lokalni logout potvrđeni su u testnom okruženju. Go int64 odgovara zatečenim Oracle vrednostima. Promene statusa i role BI vraćene su u početno stanje. JWT access/refresh traju 15 min/24 h u korišćenoj konfiguraciji. Detalji o uslovnim i neizvršenim proverama su u [zapisniku](PHASE_91_1_INTEGRATION_TEST_RESULTS.md).
+
+| Vrsta | Evidencija za naredni pregled |
+| --- | --- |
+| Funkcionalna nepravilnost | REG-01, postojeći PGI pogonski pregled vraća HTTP 500 za konkretan filter. Uzrok zahteva Oracle/HTTP dijagnostiku. [Analiza](PHASE_91_1_REGRESSION_ANALYSIS.md) |
+| Poznato ograničenje | Logout nema serversko opozivanje. Prethodno izdati access token ostaje upotrebljiv do isteka na rutama bez provere aktuelnog statusa. |
+| Bezbednost sesije | Analizirati refresh rotation i serversku evidenciju sesija, istovremeni refresh iz više tabova i mogućnost da zakašnjeli neuspešni refresh obriše cookie-je nove prijave. |
+| Kompatibilnost | Login JSON i dalje sadrži access token uz HttpOnly cookie-je. Popisati potrošače pre uklanjanja. Pregledati nulte UUID vrednosti i prazna/neprimenljiva refresh polja nasleđenog session odgovora. |
+| Transport i izloženost | Analizirati LDAPS/StartTLS, PDF rute van JWT middleware-a, Gin debug režim i trusted proxies, kao i loopback bind za lokalne testove. |
+| Buduća poslovna autorizacija | BI je rola u DDN-u i njena prava zahtevaju posebnu odluku. Proveriti sve DDN upise, sačuvati Forms TIS šifru i razrešiti autora na serveru. Legacy profil se bira po operaciji i jednoznačnosti. TDN/TDI ostaju predmet posebne specifikacije. [Predlog 91.2.A](PHASE_91_2_AUTHORIZATION_PLAN.md) |
+
+## 91.2.B – zajednički korisnički kontekst
+
+`Server.authorizeUser` je namenjen operacijama iza postojećeg access JWT middleware-a. Preko `user_id` i `GetAuthUserByID` učitava aktivni centralni nalog i aktuelne role. Pozivalac navodi potrebnu rolu ili koristi proveru samo centralnog naloga. Vraćeni `models.AuthUser` daje centralni ID budućem PGI/DDN resolveru. Provera je ciljano dostupna novim operacijama. Postojeće rute nastavljaju da koriste dosadašnji tok.
+
+Aktuelna centralna rola i poslovna prava imaju zasebne provere. PGI_KOR i DDN_KOR preko aktivnih TIS mapiranja odlučuju o poslovnom pristupu, čitanju, upisima, obuhvatu i posebnim pravima u narednim fazama. Opšti pristup može imati više profila, dok operacija sa zahtevom za jednoznačnost odbija višeznačnost. Dodatni uslov centralne role za opšti PGI/DDN pristup ostaje otvoren. Mesečna priprema i dalje zahteva PGI i detaljna prava prema §6.1.
+
+Centralni kontekst razlikuje 401 (nevažeći kontekst ili nalog), 403 (nedostaje tražena aktuelna rola), 503 (prepoznata nedostupnost veze ili rok zahteva) i 500 (neočekivan rezultat/greška). Budući resolver mapira konflikt poslovnog profila na 409. [Plan 91.2](PHASE_91_2_AUTHORIZATION_PLAN.md)

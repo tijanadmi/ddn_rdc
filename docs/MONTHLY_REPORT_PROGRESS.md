@@ -48,8 +48,8 @@ Ovi rezultati pokrivaju Oracle paket. Go `sql.Tx` sa CHECK_LOCK, poslovnim upiso
 - [x] Korisnica je na kućnom računaru potvrdila uspešne automatizovane testove: `go test -v ./token`, `go test -v ./cmd/api`, `TestCentralUserResolution` (5/5 podtestova) i `TestBusinessProfileUsesActiveMappings` (4/4 podtestova). Prijavljena zvanična instalacija je Go 1.27.4, uz uključen Smart App Control.
 - [x] `TestGetUser` čita `TIS_ORACLE_TEST_USERNAME` i proverava tačno AD ime i pozitivan `IDUser`. Integracioni režim bez imena prekida se pre Oracle konekcije.
 - [x] 91.1.C.3.3.A – Korisnica je nakon izmena TestMain i TestGetUser ponovo izvršila izolovane repository testove. TestCentralUserResolution: PASS (5/5 podtestova). TestBusinessProfileUsesActiveMappings: PASS (4/4 podtestova). Ukupno trajanje 9.314 s. Go 1.27.4, Windows amd64, TIS_ORACLE_TEST=0. Windows Application Control nije blokirao izvršavanje.
-- [ ] Izvršiti 91.1.C.3.3.B i naredne integracione korake na poslovnom računaru prema [vodiču za integraciono testiranje](PHASE_91_1_INTEGRATION_TEST_GUIDE.md).
-- [ ] Integraciono potvrditi AD i Oracle, preciznost i opseg `TED.TIS_USERS.ID`, grantove i SQL ponašanje, postojeće browser sesije i kontrolisanu ponovnu prijavu. Proveriti i trku zakašnjelog odgovora koji briše cookie-je posle nove prijave u drugom tabu.
+- [x] Izvršen funkcionalni integracioni krug 91.1.C.3.3.B–C.11. Ishodi i ograničenja su u zapisu C.12 ispod.
+- [x] U testnom okruženju potvrđeni su pozitivna AD prijava, Oracle čitanje centralnog ID-a i kontrolisana ponovna prijava. Otvoreni scenariji i trka pri osvežavanju sesije evidentirani su ispod.
 
 ## Sledeće faze
 
@@ -67,10 +67,35 @@ Ovi rezultati pokrivaju Oracle paket. Go `sql.Tx` sa CHECK_LOCK, poslovnim upiso
 - Završiti runtime test prenosa PI_PI → PI_DD. Nakon potvrđenog konkurentnog testa paketa u dve Oracle sesije ostaje Go integracioni test sa CHECK_LOCK, upisom i istorijom u istoj sql.Tx.
 - Potvrditi FUP razliku TR/DV, prava korekcija T3/T2, eventualni T2 obim, prikaz zaštite, akciju po objektu.
 - Potvrditi obuhvat čitanja pripreme, prikaz drugih komisija i čitanje istorije. Potvrditi DATIZM, validaciju praznog TEKST i NULL/razmak u KOM kolonama. Centralni nalog i mapiranje moraju biti aktivni za novi mehanizam. Širenje pravila na postojeće pristupe zahteva proveru potrošača. Čišćenje i eventualno uključivanje provere PGI_KOR.STATUS i DDN_KOR.STATUS zahtevaju zasebnu odluku.
-- Integraciono potvrditi odobreni JWT i profilni ugovor iz faze 91.1 i kontrolisanu ponovnu prijavu. LDAP transport, opoziv JWT-a, browser ponašanje cookie-ja i javni PDF ostaju posebne bezbednosne teme.
+- Pre formalnog zatvaranja dogovoriti obradu preostalih C.12 provera. LDAP transport, opoziv JWT-a, browser ponašanje cookie-ja i javni PDF ostaju posebne bezbednosne teme.
 - Razraditi DDN prava po operaciji i migraciju centralnog autora, TDN matricu prava i odnos OPIS/TEKST.
 - Proveriti istorijske grupe bez PI_DD/PI_DDD parnjaka i DATIZV sa vremenom.
 - Pravila korišćenja komisijskih korekcija u budućoj štampi/Excel i kombinovanom izveštaju nisu definisana; ne menjati postojeće izveštaje.
 - Forms namerno zaobilazi lease i web audit. Optimistička provera štiti od ranije nastalih konflikata, ne od kasnijih Forms izmena.
 - TED ima široke privilegije; serverska autorizacija obavezna, dugoročno razmotriti servisni nalog sa minimalnim pravima.
 - Dokumenti ne sadrže kompletne izvršene DDL skripte; pre implementacije pribaviti stvarne definicije, ne rekonstruisati potpise na osnovu pretpostavki.
+
+## Faza 91.1.C.12 – rezultat od 03.12.2026.
+
+Planirano testiranje je izvršeno u Oracle testnoj bazi uz stvarni AD, lokalni Go backend na 8081 i lokalne React aplikacije. Ovim zapisom ažuriran je raniji status da C.3.3.B i dalji koraci predstoje.
+
+- Automatizovano C.3.1–C.3.3.A je prethodno prošlo na privatnom računaru. Oracle TestGetUser (C.3.3.B) prošao je na poslovnom računaru.
+- C.1–C.2 i C.4–C.9 potvrdili su centralni ID, mapiranja, role, pokretanje, pozitivan login, strukturu tokena, profil, aktuelne role pri refresh-u i izvršene scenarije odbijanja naloga. Privremeno menjani status A i rola BI vraćeni su u prvobitno stanje.
+- C.10 ima uslovne PASS za zamenu tipa tokena (validnost i rok kopija nisu neposredno provereni) i odbijanje nakon isteka (prisustvo cookie-ja neposredno pre zahteva nije potvrđeno). Bez tokena i sa neispravnim tokenom dobijen je 401, neispravan refresh je obrisao cookie-je, a validan refresh nakon isteka i naknadni profil dali su 200.
+- Integraciono neizvršeno ili nepotpuno potvrđeno: pogrešna AD lozinka, višeznačan nalog, Oracle prekid, zaseban NULL status, legacy token, nezavisna potvrda AD koraka za neregistrovan nalog, ručna verifikacija potpisa i poređenje UUID pre/posle refresh-a. Trka među tabovima ostaje otvorena.
+- C.11 PASS za portal, profil/avatar, PGI pristup, mesečni/dnevni pregled i PDF, DDN pregled/filtere/Excel i BI, pristup Šemama i Radu zaštite i logout. Više tabova PASS uz REG-02. Filter komisije neprimenljiv. DDN upisi nisu izvršeni.
+- REG-01: 500 za /pogonskip, potrebno utvrditi Oracle/Scan uzrok i istorijski ishod. REG-02: potvrđen lokalni Vite 404 za /sheme?orgId=1, uz 200 za /sheme/?orgId=1.
+- **Status je otvorena za pregled.** Dogovoriti postupanje sa uslovnim i neizvršenim proverama i odlučiti o oba REG nalaza pre formalnog zatvaranja. Predlog 91.2.A služi za odvojeno odobrenje.
+
+[Detaljni rezultati](PHASE_91_1_INTEGRATION_TEST_RESULTS.md) · [Regresije i dijagnostika](PHASE_91_1_REGRESSION_ANALYSIS.md) · [Plan 91.2.A](PHASE_91_2_AUTHORIZATION_PLAN.md)
+
+## Usaglašavanje 91.2.A i realizacija 91.2.B
+
+- [x] Usaglašena zajednička arhitektura. PGI_KOR i DDN_KOR su merodavni poslovni izvori za pristup aplikaciji, čitanje, upise, obuhvat i posebna prava. Dodatni uslov centralne role za opšti pristup ostaje otvoren.
+- [x] Implementiran i izolovano pokriven zajednički kontekst 91.2.B. Pozivalac ciljano proverava aktuelni nalog i potrebnu centralnu rolu. Postojeći endpointi zadržavaju dosadašnji tok.
+- [ ] 91.2.C posle zasebnog odobrenja i provere stvarnog GET_KOMISIJA. Obim je PGI resolver za mesečnu pripremu uz postojeće detaljne uslove.
+- [ ] Posle 91.2.C sledi 91.3 za PGI backend čitanje pripreme. Lock pozivi, poslovni upisi i istorija pripadaju 91.4 i 91.5. Autorizacija postojećih PGI čitanja i ostalih izveštaja je zaseban posao.
+- [ ] 91.2.D/E odložene do posle mesečnog PGI. Inventar, rizici i pitanja ostaju u planu. Pre produkcionog DDN puštanja razmotriti kompatibilnost autora i zatečene rizike.
+- 91.1 formalno ostaje otvorena. REG-01 čeka Oracle dijagnostiku, REG-02 je zasebna frontend nepravilnost. Oba nalaza su otvorena i ne blokiraju lokalni PGI razvoj.
+
+[Specifikacija](AUTHORIZATION_SPECIFICATION.md) · [Plan 91.2](PHASE_91_2_AUTHORIZATION_PLAN.md)

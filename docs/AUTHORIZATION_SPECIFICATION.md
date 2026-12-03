@@ -1,8 +1,8 @@
 # AUTHORIZATION SPECIFICATION
 
 **Sistem:** TIS – zajednička autentifikacija i autorizacija aplikacija  
-**Verzija:** 1.0  
-**Datum:** 30.11.2026.  
+**Verzija:** 1.1
+**Datum:** 03.12.2026.
 **Status:** Usaglašena poslovna pravila; implementacija i integraciona provera u toku
 
 ## 1. Namena i obuhvat
@@ -28,7 +28,7 @@ flowchart TD
     A --> DB[Podaci i istorija]
 ```
 
-Autentifikacija potvrđuje identitet. Aplikativna rola dozvoljava pristup aplikaciji. Poslovni profil određuje dozvoljene operacije i obuhvat podataka. Nijedan od ova tri nivoa ne zamenjuje druga dva.
+Autentifikacija potvrđuje identitet. Aplikativna rola predstavlja centralno dodeljeno pravo. Poslovni profil određuje pristup poslovnim aplikacijama, operacije i obuhvat podataka. Nijedan od ova tri nivoa ne zamenjuje druga dva.
 
 ## 3. Centralni identitet
 
@@ -47,7 +47,7 @@ Autentifikacija potvrđuje identitet. Aplikativna rola dozvoljava pristup aplika
 - Centralni korisnik mora imati STATUS = 'A'. NULL nije aktivan status.
 - ID_USER je univerzalni identitet autora. AD ime, TIS šifra i ID poslovnog profila nisu zamena za njega.
 - AD identitet mora biti jednoznačno povezan sa centralnim korisnikom. Nedostajuće ili višeznačno mapiranje ne sme dati pristup.
-- Korisnik bez TIS šifre može imati aplikativni pristup za čitanje kada postojeća pravila to dozvoljavaju.
+- Postojeće rute čitanja ostaju u sadašnjem režimu do uvođenja odgovarajuće autorizacije. Ciljni pristup poslovnim podacima PGI i DDN zahteva profil preko aktivne TIS šifre prema §4.
 - Buduće usklađivanje USERNAME sa AD_USERNAME i uklanjanje redundantnih kolona zahteva zaseban plan migracije, proveru zavisnosti i odobrenje. Ne izvršavati u okviru trenutnog zadatka.
 
 ### 3.2 TED.TIS_USER_SIFRE
@@ -68,7 +68,13 @@ Primer: jedan korisnik može imati odvojene šifre za dnevni i mesečni PGI prof
 
 TED.TIS_ROLE_USER povezuje ID_USER sa ID_ROLE; TED.TIS_ROLES definiše CODE i NAME role. Za PGI je potvrđen CODE = 'PGI'. Za ostale aplikacije proveriti postojeće kodove u repozitorijumu i bazi.
 
-Rola nije dovoljna za upis poslovnih podataka. Zaštićena operacija mora proveriti aktivnost centralnog korisnika, aplikativnu rolu, odgovarajući poslovni profil i obuhvat operacije. Frontend ne predstavlja bezbednosnu granicu.
+Zaštićena poslovna operacija mora proveriti aktivnost centralnog korisnika, odgovarajući poslovni profil, obuhvat operacije i potrebne centralne role prema pravilima te operacije. Frontend ne predstavlja bezbednosnu granicu.
+
+### Poslovni pristup PGI i DDN aplikacijama
+
+Za pristup PGI i DDN aplikacijama korisnik mora imati odgovarajući poslovni profil povezan sa aktivnom TIS šifrom. PGI_KOR i DDN_KOR su merodavni izvori poslovnih prava za pristup, čitanje, unos, izmenu, brisanje, dozvoljeni obuhvat podataka i posebne operacije. Čitanje i upis imaju zasebne uslove. JWT rola sama ne daje pristup poslovnim podacima. Da li aktuelna centralna rola ostaje dodatni uslov za opšti pristup PGI i DDN predmet je posebnog dogovora. Više profila je dozvoljeno za opšti pristup. Jednoznačnost se proverava za operaciju koja zahteva jednoznačan profil. Za mesečnu pripremu ostaju svi uslovi iz §6.1, uključujući PGI rolu.
+
+Šeme koriste sve aplikacije i njihov pristup ne treba uslovljavati PGI rolom. Rad zaštite za sada koriste korisnici sa PGI rolom. BI je rola u DDN aplikaciji, a detalji njenih prava se posebno usaglašavaju. Postojeći frontend guard-ovi, pristup i poslovni endpointi ostaju u sadašnjem režimu dok se odgovarajuće faze ne odobre.
 
 ## 5. Autentifikacija i backend kontekst
 

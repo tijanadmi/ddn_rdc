@@ -286,3 +286,7 @@ Očekuj redom `200`, `401` i `401`. Logout briše cookie-je te sesije. Prethodno
 Za svaki korak upiši `PASS`, `FAIL` ili `NIJE IZVRŠEN`, uz očekivani i stvarni status ili bezbedno redigovanu grešku. Zabeleži testnu verziju backenda, Go verziju, potvrdu testnog odredišta i koji su fixtures bili dostupni. Sačuvaj razliku između rezultata automatizovanih testova, stvarnog Oracle pristupa i browser integracije. U zapisnik ne uključuj poverljive vrednosti ili sadržaj cookie-ja.
 
 Zaustavi lokalni backend sa `Ctrl+C` i zatvori namenske terminale da se uklone procesne promenljive i vrednosti koje su ostale u memoriji PowerShell sesije. Faza 91.1 ostaje otvorena dok obavezne integracione provere ne budu završene i pregledane.
+
+### Evidencija izvršenog kruga od 03.12.2026.
+
+[Rezultati C.1–C.12](PHASE_91_1_INTEGRATION_TEST_RESULTS.md) navode koje provere su stvarno izvršene, uslovne i neizvršene. Značajan deo ručnih provera izveden je kroz Chrome DevTools (Network, Application i profilni odgovori), umesto predloženih PowerShell skripti. Skripte ostaju ponovljiv postupak za kontrolisane sesije. Za uslovnu proveru tipa ili isteka zabeleži da je odgovarajući cookie zaista poslat i da je rok potvrđen, bez kopiranja poverljive vrednosti u zapisnik. Za konkretne regresione korake vidi [REG-01 i REG-02](PHASE_91_1_REGRESSION_ANALYSIS.md).
