@@ -93,8 +93,8 @@ Planirano testiranje je izvršeno u Oracle testnoj bazi uz stvarni AD, lokalni G
 
 - [x] Usaglašena zajednička arhitektura. PGI_KOR i DDN_KOR su merodavni poslovni izvori za pristup aplikaciji, čitanje, upise, obuhvat i posebna prava. Dodatni uslov centralne role za opšti pristup ostaje otvoren.
 - [x] Implementiran i izolovano pokriven zajednički kontekst 91.2.B. Pozivalac ciljano proverava aktuelni nalog i potrebnu centralnu rolu. Postojeći endpointi zadržavaju dosadašnji tok.
-- [x] 91.2.C odobrena i implementirana za PGI mesečnu pripremu. Uslovi GET_KOMISIJA potvrđeni su pregledom na poslovnom računaru. Go resolver čeka Oracle integracionu proveru i pregled.
-- [ ] Posle 91.2.C sledi 91.3 za PGI backend čitanje pripreme. Lock pozivi, poslovni upisi i istorija pripadaju 91.4 i 91.5. Autorizacija postojećih PGI čitanja i ostalih izveštaja je zaseban posao.
+- [x] 91.2.C završena u obuhvatu PGI autorizacionog resolvera za mesečnu pripremu. Potvrđen je paritet sa GET_KOMISIJA, izvršavanje Go SQL-a pod TED na testnoj bazi i aktivan status svih osam komisija.
+- [ ] Redosled narednih faza je 91.3 (backend čitanje), odmah zatim 91.6 (osnovna React forma za pregled), pa 91.4 i 91.5 (zaključavanje, čuvanje i istorija, uključujući autorizaciju pojedinačnih izmena polja). Autorizacija postojećih PGI čitanja i ostalih izveštaja je zaseban posao.
 - [ ] 91.2.D/E odložene do posle mesečnog PGI. Inventar, rizici i pitanja ostaju u planu. Pre produkcionog DDN puštanja razmotriti kompatibilnost autora i zatečene rizike.
 - 91.1 formalno ostaje otvorena. REG-01 čeka Oracle dijagnostiku, REG-02 je zasebna frontend nepravilnost. Oba nalaza su otvorena i ne blokiraju lokalni PGI razvoj.
 
@@ -104,5 +104,6 @@ Planirano testiranje je izvršeno u Oracle testnoj bazi uz stvarni AD, lokalni G
 
 - 91.2.B je odobrena. Na poslovnom računaru sa Go 1.27.3 prošli su go build ./..., go vet ./..., svih 13 scenarija TestAuthorizeUser i Oracle integracioni TestGetAuthUserByID. Potvrđeni su ID_USER=1, očekivano AD ime i aktuelne role BI, DDN i PGI.
 - Parametrizovani TestGetAuthUserByID već se nalazi u repozitorijumu od a1b65d7. Koristi testni ID, očekivano AD ime i očekivane role iz okruženja.
-- 91.2.C dodaje tipizirani kontekst i namensko repository čitanje. Dostavljeni rezultati referentnog SQL-a za tri profila i koraci provere Go skeniranja su u [planu 91.2](PHASE_91_2_AUTHORIZATION_PLAN.md). Za 91.3 potrebno je zasebno odobrenje.
+- Parametrizovani TestGetPGIMonthlyAuthorizationIntegration prošao je za ID_USER 1, 2 i 3. Sa TIS_ORACLE_TEST=0 potvrđen je očekivani SKIP. Namerno pogrešan očekivani ID_S_KOM za ID_USER=1 dao je očekivani FAIL (3 naspram stvarnog 2). Kontrolna provera potvrđuje pouzdanost asercije. Odbijanje neaktivnih naloga, nedostajućih prava i višeznačnih profila provereno je izolovano, bez dodatnih izmena Oracle podataka. [Rezultati i parametri](PHASE_91_2_AUTHORIZATION_PLAN.md)
 - Lokalne provere 91.2.C (Go 1.27.4): build i vet paketa cmd/api i repository/oraclerepo su prošli. Test binarni fajlovi iz oba paketa su kompajlirani, ali Windows Application Control je blokirao izvršavanje. Build i vet celog repozitorijuma lokalno su blokirani pristupom module cache-u za zerolog. Git diff --check je prošao.
+- Završne provere na poslovnom računaru: go test -count=1 ./... (uključujući cmd/api), go build ./..., go vet ./... i git diff --check su prošli. Git je prijavio samo LF/CRLF upozorenja.

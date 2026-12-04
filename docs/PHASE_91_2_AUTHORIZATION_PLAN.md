@@ -1,7 +1,7 @@
 
 # Faza 91.2.A – predlog zajedničke autorizacije
 
-Merodavna poslovna pravila su u [AUTHORIZATION_SPECIFICATION.md](AUTHORIZATION_SPECIFICATION.md). Arhitektura 91.2.A je usaglašena i 91.2.B je odobrena. 91.2.C je odobrena i implementirana. Integracija resolvera na Oracle testnoj bazi ostaje za proveru.
+Merodavna poslovna pravila su u [AUTHORIZATION_SPECIFICATION.md](AUTHORIZATION_SPECIFICATION.md). Arhitektura 91.2.A je usaglašena i 91.2.B je odobrena. 91.2.C je završena u obuhvatu PGI autorizacionog resolvera za mesečnu pripremu.
 
 ### Poslovni pristup PGI i DDN aplikacijama
 
@@ -52,19 +52,19 @@ Izvan ovih ruta pregledani su router i ExecContext pozivi. Nije nađen još jeda
 
 | Korak | Cilj, datoteke, zavisnosti i rizik | Testovi, Oracle provere i prihvatanje |
 | --- | --- | --- |
-| 91.2.A | Usaglašena zajednička arhitektura i prioritet PGI. DDN matrica ide u odloženu fazu. Dokumenti autorizacije i konteksta. REG-01 čeka dijagnostiku, a REG-02 se rešava zasebno. Nalazi ne blokiraju lokalni PGI razvoj. Za 91.2.C potreban je stvarni Oracle ugovor. Rizik je promena prava iz pogrešnog tumačenja BI ili postupka Forms. | Read-only pribaviti lock body, DDN kolone, grantove, triggere i Forms pravila. Potvrda DDN politika je preduslov odloženih DDN koraka. |
+| 91.2.A | Usaglašena zajednička arhitektura i prioritet PGI. DDN matrica ide u odloženu fazu. Dokumenti autorizacije i konteksta. REG-01 čeka dijagnostiku, a REG-02 se rešava zasebno. Nalazi ne blokiraju lokalni PGI razvoj. Za 91.2.C potvrđen je Oracle ugovor. Rizik je promena prava iz pogrešnog tumačenja BI ili postupka Forms. | Read-only pribaviti lock body, DDN kolone, grantove, triggere i Forms pravila. Potvrda DDN politika je preduslov odloženih DDN koraka. |
 | 91.2.B | Zajednički korisnički kontekst i HTTP greške u cmd/api, models/models.go, repository/repository.go i user.go. Oslanja se na 91.1 GetAuthUserByID. Rizik je široka promena postojećeg čitanja ili prepoznavanja statusa. | Izolovano: nema tokena, deaktiviran nalog, povučena rola uz validan JWT, greška baze, dozvoljena operacija. Integraciono: aktuelna rola/status i izvršivost SELECT pod TED. Prihvatanje uz stabilne postojeće rute i profilni ugovor. |
-| 91.2.C | PGI resolver za mesečnu pripremu u namenskim API/repository metodama i modelima. Lock pozivi, poslovni upisi i istorija pripadaju 91.4/91.5. Zavisnost je paritet GET_KOMISIJA i odobren obuhvat pristupa. Rizik je različit izbor komisije između Go resolvera i Oracle paketa. | Izolovano: 0/1/više profila, lažni autor ili komisija, matrična prava i statusi grešaka. Oracle: role, neaktivna šifra/komisija, stvarni paket i grantovi za čitanje, uz poređenje kandidata na odobrenim fixture-ima. Prihvatanje uz paritet i bez regresije postojećih PGI čitanja/PDF. |
+| 91.2.C | PGI resolver za mesečnu pripremu u namenskim API/repository metodama i modelima. Lock pozivi, poslovni upisi i istorija pripadaju 91.4/91.5. Zavisnost je paritet GET_KOMISIJA i odobren obuhvat pristupa. Rizik je različit izbor komisije između Go resolvera i Oracle paketa. | Izolovano: 0/1/više profila, lažni autor ili komisija, matrična prava i statusi grešaka. Oracle: potvrđeni GET_KOMISIJA, čitanje pod TED i tri pozitivna integraciona slučaja. Negativni poslovni scenariji pokriveni su izolovano. |
 | 91.2.D (odloženo) | DDN P/K autorstvo i skop. Izmene u interruptionOfDelivery_handlers.go, interruptionOfDelivery.go, models i repository interfejsu. Zavisnost je potvrda skopa, uloga i postojećih klijenata. Rizici su promena tuđeg centra i sporedni upis pri P kreiranju. | Izolovano: falsifikovan autor, pogrešan stari/ciljni MRC, vrsta i verzija, više profila, rollback kod P. Integraciono: testni MRC/RDC, Forms čitljivost DDN_KOR, oba aliasa i odobreni fixture-i. Prihvatanje kada je autor TIS šifra i svaki ciljni red u odobrenom obuhvatu. |
 | 91.2.E (odloženo) | Odvojeno uskladiti BI/delete i UI kontrole sa odobrenim pravilima. Iste Go datoteke i DDN frontend stranice, row komponente i servisi. Rizik je nenamerna izmena BI prava ili gubitak postojećeg potrošača. | Izolovano: oba BI aliasa, role/profile, stari version i odbijanje nedozvoljenog centra. Oracle: trigger/audit i posledice brisanja na odobrenom fixture-u. Integraciono: vidljivost akcija, pristup i odbijanje van obuhvata, Excel i BI regresija. Prihvatanje prema potpisanoj matrici. |
 
-Posle 91.2.C sledi 91.3, backend čitanje PGI pripreme. DDN koraci ostaju za posebnu fazu posle mesečnog PGI. Pre produkcionog DDN puštanja treba pregledati kompatibilnost autora i postojeće nedostatke poslovne autorizacije.
+Redosled nastavka je 91.3 (backend čitanje PGI pripreme), zatim 91.6 (osnovna React forma za pregled podataka), pa 91.4 i 91.5 (zaključavanje, čuvanje izmena i istorija). Autorizacija pojedinačnih izmena polja pripada fazi čuvanja. DDN koraci ostaju za posebnu fazu posle mesečnog PGI. Pre produkcionog DDN puštanja treba pregledati kompatibilnost autora i postojeće nedostatke poslovne autorizacije.
 
 ## Implementacija i integraciona provera 91.2.C
 
 Repository poziv GetPGIMonthlyAuthorization prima context.Context i IDUser iz authorizeUser(ctx, "PGI"). SQL zadržava potvrđene JOIN/WHERE uslove GET_KOMISIJA, uključujući proveru aktuelnog naloga i PGI role, i dodaje projekciju TIS šifre, šifre i naziva komisije. FETCH FIRST 2 ROWS ONLY služi razlikovanju nula, jednog i višestrukih kandidata. Nula daje 403 (Oracle ekvivalent -20051), jedan vraća tipizirani kontekst, a dva daju 409 (Oracle ekvivalent -20054), čak i za dva profila iste komisije. ID_S_KOM je identifikator komisije, a S_KOM.SIFRA određuje dozvoljenu KOM kolonu. Za buduće izmene SQL identifikator birati iz eksplicitne mape 1–8 → KOM1–KOM8.
 
-Na poslovnom računaru proveriti da se naziv komisije čita iz PGI.S_KOM.NAZIV pod nalogom backenda. Dostavljeni SELECT GET_KOMISIJA potvrđuje izbor profila i ID komisije. Naziv je dodatna projekcija Go upita i zahteva proveru naziva kolone i grantova. Izvršiti ceo SELECT iz repository/oraclerepo/pgi_authorization.go sa bindom za tri odobrena testna ID-a i uporediti rezultate ispod. Zatim proveriti skeniranje kroz Go repository metod u odobrenom testnom procesu bez javne rute. Za negativne provere koristiti postojeće fixture za neaktivno mapiranje, nedostajuće TEH/mesečno pravo, neaktivnu ili nedozvoljenu komisiju i više odgovarajućih profila. Ako fixture nedostaje, zabeležiti da scenario još nije potvrđen na Oracle-u.
+Na poslovnom računaru potvrđeno je da Go SQL koristi ista pravila kao GET_KOMISIJA iz PGI.PI_MM_LOCK_PR. Svih osam komisija u PGI.S_KOM je aktivno. Puni upit, uključujući čitanje naziva komisije, uspešno je izvršen pod nalogom TED na testnoj Oracle bazi. Parametrizovani TestGetPGIMonthlyAuthorizationIntegration u repository/oraclerepo/user_test.go prošao je za sva tri reda.
 
 | ID_USER | TIS_SIFRA | ID_KOR | ID_S_KOM | SIFRA_KOM | NAZIV_KOM |
 | --- | --- | --- | --- | --- | --- |
@@ -72,7 +72,32 @@ Na poslovnom računaru proveriti da se naziv komisije čita iz PGI.S_KOM.NAZIV p
 | 2 | TD0016 | 92 | 3 | 3 | VN |
 | 3 | PIME10 | 288 | 2 | 2 | ZAM |
 
-Rezultati referentnog SQL-a dostavljeni su 04.12.2026. Izolovani Go testovi proveravaju predikate kao SQL ugovor i simulirane rezultate, uključujući ID komisije različit od šifre, Query/Scan/iterator greške i mapiranje HTTP statusa. 401 dolazi iz zajedničke provere centralnog naloga. Ako se prava promene između centralne provere i SELECT-a kandidata, SELECT ponovo proverava A/PGI i odbija pristup bez odgovarajućeg profila.
+Sa TIS_ORACLE_TEST=0 potvrđen je očekivani SKIP. Kontrolni pokušaj za ID_USER=1 sa namerno pogrešnim očekivanim ID_S_KOM=3 dao je očekivani FAIL (expected 3, actual 2). Time je provereno da test otkriva pogrešnu očekivanu vrednost. Odbijanje neovlašćenog korisnika u Oracle-u ovim pokušajem nije provereno. Neaktivni nalozi, nedostajuća prava i višeznačni profili pokriveni su izolovanim testovima. Za te scenarije nisu menjani Oracle podaci.
+
+Na poslovnom računaru prošli su go test -count=1 ./... (uključujući cmd/api), go build ./..., go vet ./... i git diff --check, uz LF/CRLF upozorenja.
+
+### Ponavljanje Oracle integracionog testa
+
+Koristiti namenski PowerShell i odobrene testne kredencijale. Pre postavljanja TIS_ORACLE_TEST=1 obavezno proveriti efektivni DB_DRIVER i DB_SOURCE koje učitava TestMain, uključujući procesne override vrednosti i app.env. U Oracle klijentu potvrditi host, port i servis prema odobrenom testnom odredištu i uporediti DB_UNIQUE_NAME, CON_NAME, SERVICE_NAME i SESSION_USER sa očekivanim testnim vrednostima. Koristiti proverenu TED testnu sesiju. Ako se odredište ili nalog ne mogu potvrditi, ostaviti test isključen. [Postupak provere odredišta](PHASE_91_1_INTEGRATION_TEST_GUIDE.md)
+
+| Promenljiva | Vrednost za pokretanje |
+| --- | --- |
+| TIS_ORACLE_TEST | 1 za odobreno testno odredište, 0 za očekivani SKIP |
+| TIS_ORACLE_TEST_USERNAME | AD korisničko ime odobrenog testnog naloga. TestMain zahteva nepraznu vrednost i za ovaj test. |
+| TIS_ORACLE_TEST_USER_ID | ID_USER iz izabranog reda |
+| TIS_ORACLE_TEST_ID_KOR | ID_KOR iz istog reda |
+| TIS_ORACLE_TEST_TIS_SIFRA | TIS_SIFRA iz istog reda |
+| TIS_ORACLE_TEST_ID_S_KOM | ID_S_KOM iz istog reda |
+| TIS_ORACLE_TEST_SIFRA_KOM | SIFRA_KOM iz istog reda |
+| TIS_ORACLE_TEST_NAZIV_KOM | NAZIV_KOM iz istog reda |
+
+Iz korena backend repozitorijuma pokrenuti jednom po referentnom redu, sa odgovarajućim vrednostima u okruženju procesa.
+
+```powershell
+go test -count=1 -v ./repository/oraclerepo -run '^TestGetPGIMonthlyAuthorizationIntegration$'
+```
+
+Za SKIP ponoviti istu komandu sa TIS_ORACLE_TEST=0. Po završetku zatvoriti namensku sesiju.
 
 
 ## Odluke za pregled
@@ -85,4 +110,4 @@ Rezultati referentnog SQL-a dostavljeni su 04.12.2026. Izolovani Go testovi prov
 
 ## Provera 91.2.B na poslovnom računaru
 
-Na odobrenoj Oracle testnoj bazi prvo potvrditi identitet servisa i efektivnog naloga prema vodiču 91.1. Izvršiti potvrđeni TestGetUser za aktivni fixture i read-only porediti TED.TIS_USERS.STATUS i TED.TIS_ROLE_USER/TIS_ROLES sa očekivanim centralnim ID-em i rolama. Ciljanu HTTP proveru konteksta izvršiti kada odobrena operacija u 91.2.C počne da ga poziva. Sa namenskim fixture-ima očekivati uspeh za aktivni nalog sa potrebnom rolom, 403 ako je rola povučena dok je JWT još važeći i 401 ako je centralni nalog pasivan. Na običnim postojećim rutama ponoviti login, profil, refresh i postojeća čitanja radi provere kompatibilnosti. Simulacija nedostupnosti pripada izolovanom testnom procesu. U zajedničkoj testnoj bazi koristiti postojeće fixture ili dogovorene administrativne izmene sa vraćanjem početnog stanja.
+Na odobrenoj Oracle testnoj bazi prvo potvrditi identitet servisa i efektivnog naloga prema vodiču 91.1. Izvršiti potvrđeni TestGetUser za aktivni fixture i read-only porediti TED.TIS_USERS.STATUS i TED.TIS_ROLE_USER/TIS_ROLES sa očekivanim centralnim ID-em i rolama. Ciljanu HTTP proveru konteksta izvršiti kada buduća odobrena poslovna ruta počne da ga poziva. Sa namenskim fixture-ima očekivati uspeh za aktivni nalog sa potrebnom rolom, 403 ako je rola povučena dok je JWT još važeći i 401 ako je centralni nalog pasivan. Na običnim postojećim rutama ponoviti login, profil, refresh i postojeća čitanja radi provere kompatibilnosti. Simulacija nedostupnosti pripada izolovanom testnom procesu. U zajedničkoj testnoj bazi koristiti postojeće fixture ili dogovorene administrativne izmene sa vraćanjem početnog stanja.
