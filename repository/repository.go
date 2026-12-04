@@ -70,6 +70,7 @@ type DatabaseRepo interface {
 	GetPoljaGE(ctx context.Context, arg models.ListPoljaLimitOffsetParams) ([]*models.PoljaLOV, error)
 	GetPoljeGEById(ctx context.Context, id int) (*models.PoljaLOV, error)
 
+	GetPiMMPreparation(ctx context.Context, year, month, tipd int) (models.PreparationResult, error)
 	GetPiMMByParams(ctx context.Context, arg models.ListPiMMParams) ([]*models.PiMM, int, error)
 	GetPiMMByParamsByPage(ctx context.Context, arg models.ListPiMMParamsByPage) ([]*models.PiMM, int, error)
 

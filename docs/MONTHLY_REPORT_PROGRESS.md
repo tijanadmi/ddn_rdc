@@ -107,3 +107,57 @@ Planirano testiranje je izvršeno u Oracle testnoj bazi uz stvarni AD, lokalni G
 - Parametrizovani TestGetPGIMonthlyAuthorizationIntegration prošao je za ID_USER 1, 2 i 3. Sa TIS_ORACLE_TEST=0 potvrđen je očekivani SKIP. Namerno pogrešan očekivani ID_S_KOM za ID_USER=1 dao je očekivani FAIL (3 naspram stvarnog 2). Kontrolna provera potvrđuje pouzdanost asercije. Odbijanje neaktivnih naloga, nedostajućih prava i višeznačnih profila provereno je izolovano, bez dodatnih izmena Oracle podataka. [Rezultati i parametri](PHASE_91_2_AUTHORIZATION_PLAN.md)
 - Lokalne provere 91.2.C (Go 1.27.4): build i vet paketa cmd/api i repository/oraclerepo su prošli. Test binarni fajlovi iz oba paketa su kompajlirani, ali Windows Application Control je blokirao izvršavanje. Build i vet celog repozitorijuma lokalno su blokirani pristupom module cache-u za zerolog. Git diff --check je prošao.
 - Završne provere na poslovnom računaru: go test -count=1 ./... (uključujući cmd/api), go build ./..., go vet ./... i git diff --check su prošli. Git je prijavio samo LF/CRLF upozorenja.
+
+## 91.3.B – ugovor i preliminarne Oracle provere
+
+Usvojeno je čitanje T1–T4 za ceo izabrani mesec i tačku. Korisnici ovlašćeni za mesečnu pripremu vide sve događaje u tom obuhvatu, izbore svih osam komisija i komisijske korekcije. Aktivna komisija je serverski utvrđena. Čitanje čuva odvojene originale i korekcije i razlikuje NULL, razmak, 0 i 1. Grupni izbor i TEKST pripadaju događaju, OPIS stavci, a OPIST4 T4 događaju. T4 ima nula fizičkih stavki.
+
+| Tačka | Najviše grupa | Najviše stavki | Najviše TEKST karaktera | Najviše OPIS karaktera |
+| --- | ---: | ---: | ---: | ---: |
+| T1 | 375 | 892 | 105842 | 103053 |
+| T2 | 472 | 2661 | 163852 | 302772 |
+| T3 | 1764 | 1777 | 211918 | 212379 |
+| T4 | 52 | 0 | 89344 | — |
+
+Maksimumi pojedinačnih mera mogu biti iz različitih meseci. Komisijske napomene su prema dostavljenim proverama bez sadržaja.
+
+| Tačka i mesec | Redovi SELECT-a | Preliminarno vreme | Nalog |
+| --- | ---: | ---: | --- |
+| T1 mart 2020. | 80 | prosečno 290 ms | PGI |
+| T1 maj 1999. | 892 | 1 s | TED |
+| T2 maj 1999. | 2661 | 3 s | TED |
+| T2 maj 2018. | 963 | 1 s | TED |
+| T2 septembar 2015. | 935 | 1 s | TED |
+| T3 jun 1999. | 1777 | 2 s | TED |
+| T4 maj 1996. | 52 | 64 ms | TED |
+| T4 maj 1999. | 31 | 87 ms | TED |
+
+Dostavljeni rezultati su iz EMSDB19CTEST. Brojevi odgovaraju kontrolnim upitima, a TED ima pristup oba view-a. TOAD Query Viewer prikazuje 25 obrađenih redova. Vreme kompletnog čitanja sa CLOB sadržajem, veličina JSON-a i ukupno HTTP vreme ostaju za naredne provere. Za duge CLOB vrednosti predviđeni su T1 i T4 iz maja 1999. (4096 i 5982 karaktera), uz poređenje punog sadržaja i ćirilice.
+
+### Implementacija repository sloja
+
+Dostavljeni Oracle metapodaci potvrđuju 85 kolona u PI_MM_PRIP_V i 17 u PI_T4_MM_PRIP_V. T4 DDL i metapodaci se slažu. Projekcije obuhvataju svih 85 i 17 kolona, uključujući STATUS, DATPRI i DATIZM za T4 događaje. Grupni status i datumi kod T1–T3 proveravaju se zajedno sa grupnim tekstom i izborima. T1–T3 vraćaju grupni TEKST i izbore KOM1–KOM8, stavke sa identifikatorima, OPIS, originalna vremena i oba trajanja TRAJ/TRAJ1, podatke za prikaz i odvojene ZAM, VN i DV korekcije. T4 vraća grupni ključ, TEKST, izbore, MRC i OPIST4, sa praznim nizom stavki. FUP se prenosi iz view-a bez dodatne klasifikacije. Upiti čitaju poluotvoreni mesečni opseg, bez limita redova. CLOB se čita u celosti direktno iz projekcije, a Oracle integracija treba da potvrdi sadržaj i dužinu. Metapodaci potvrđuju TEKST kao CLOB, DATIZV/VREPOC/VREZAV kao DATE i tehničke ID kao NUMBER(19,0). DATA_LENGTH=4000 za CLOB se ne koristi kao ograničenje teksta. TRAJ, TRAJ1, TRAJ_DV i TRAJ_VNO su VARCHAR2(8) i prenose se bez konverzije. NAPON (NUMBER(5,2)) i SNAGA (NUMBER(8,2)) projektuju se kao nullable decimalni tekst sa tačkom, nezavisno od NLS postavke sesije. Potvrda stvarnog mapiranja i dugog teksta ostaje deo Oracle integracije.
+
+### Oracle integraciona provera 91.3.B
+
+Pre uključivanja TIS_ORACLE_TEST=1 proveriti efektivni DB_SOURCE i DB_DRIVER, testni host, servis i TED nalog prema [vodiču C.3.3.B](PHASE_91_1_INTEGRATION_TEST_GUIDE.md). TestMain zahteva i neprazan TIS_ORACLE_TEST_USERNAME. U namenskoj sesiji za svaki slučaj postaviti sledeće promenljive.
+
+| Promenljiva | Namena |
+| --- | --- |
+| TIS_ORACLE_TEST_PREP_MONTH | Mesec u formatu YYYY-MM |
+| TIS_ORACLE_TEST_PREP_POINT | Tačka 1–4 |
+| TIS_ORACLE_TEST_PREP_GROUPS | Očekivani broj grupa |
+| TIS_ORACLE_TEST_PREP_ROWS | Očekivani broj fizičkih stavki |
+| TIS_ORACLE_TEST_PREP_TOTAL_TEXT | Opcioni zbir dužina TEKST-a u Unicode znakovima, jednom po događaju |
+| TIS_ORACLE_TEST_PREP_MAX_TEXT | Opciona očekivana najveća dužina grupnog teksta, u Unicode znakovima |
+| TIS_ORACLE_TEST_PREP_TEXT_FRAGMENT | Opcioni, tačno poznati ćirilični fragment grupnog teksta, poželjno blizu kraja dugog CLOB-a |
+
+```powershell
+go test -count=1 -v ./repository/oraclerepo -run '^TestGetPiMMPreparationIntegration$'
+```
+
+Za mart 2020. očekivati parove grupa/stavki 57/80, 0/0, 14/14 i 13/0 za T1–T4. Za maj 1999. proveriti T1 sa 892 stavke i brojem grupa iz kontrolnog upita za isti mesec, kao i T4 sa 31 grupom i 0 stavki. Potvrditi najveće referentne dužine, 4096 i 5982 znakova, i porediti sadržaj dugog teksta sa Oracle vrednošću. Sa TIS_ORACLE_TEST=0 integracija preskače konekciju. Posle pregleda repository sloja sledi 91.3.C za GET endpointe, završne backend provere i 91.6.
+
+Izolovani testovi pokrivaju mapiranje i NULL novih kolona, redosled projekcije, velike identifikatore, pune datume, duge Unicode tekstove, grupne konflikte i granice meseca. Oracle integracioni test beleži vreme kompletnog repository čitanja, broj grupa i stavki, zbirnu i najveću dužinu TEKST-a, vreme JSON serijalizacije i veličinu JSON-a u bajtovima. Log sadrži samo mere. Vremenski prag prolaza nije uveden. Ukupno HTTP vreme meriće se u 91.3.D.
+
+91.3.B ostaje otvorena do uspešnog izvršavanja izolovanih i Oracle integracionih testova.
