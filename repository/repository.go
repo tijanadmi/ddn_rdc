@@ -10,8 +10,10 @@ import (
 )
 
 var (
-	ErrInactiveUser  = errors.New("central user is inactive")
-	ErrAmbiguousUser = errors.New("central user is ambiguous")
+	ErrInactiveUser               = errors.New("central user is inactive")
+	ErrAmbiguousUser              = errors.New("central user is ambiguous")
+	ErrNoPGIMonthlyProfile        = errors.New("PGI monthly profile not found")
+	ErrAmbiguousPGIMonthlyProfile = errors.New("PGI monthly profile is ambiguous")
 )
 
 type DatabaseRepo interface {
@@ -21,6 +23,7 @@ type DatabaseRepo interface {
 	GetAuthUserByID(ctx context.Context, idUser int64) (*models.AuthUser, error)
 	GetUserByID(ctx context.Context, idUser int64) (*models.User, error)
 	GetActiveTISSifre(ctx context.Context, idUser int64) ([]string, error)
+	GetPGIMonthlyAuthorization(ctx context.Context, idUser int64) (*models.PGIMonthlyAuthorization, error)
 	CreateSession(arg models.CreateSessionParams) (models.Session, error)
 	GetSession(id uuid.UUID) (models.Session, error)
 

@@ -1,7 +1,7 @@
 
 # Faza 91.2.A – predlog zajedničke autorizacije
 
-Merodavna poslovna pravila su u [AUTHORIZATION_SPECIFICATION.md](AUTHORIZATION_SPECIFICATION.md). Arhitektura 91.2.A je usaglašena i 91.2.B je odobrena. 91.2.C zahteva zasebno odobrenje.
+Merodavna poslovna pravila su u [AUTHORIZATION_SPECIFICATION.md](AUTHORIZATION_SPECIFICATION.md). Arhitektura 91.2.A je usaglašena i 91.2.B je odobrena. 91.2.C je odobrena i implementirana. Integracija resolvera na Oracle testnoj bazi ostaje za proveru.
 
 ### Poslovni pristup PGI i DDN aplikacijama
 
@@ -21,7 +21,7 @@ Predloženo mapiranje: 400 za nevalidan zahtev, 401 za nevažeću autentifikacij
 
 Upit u §6.1 autorizacione specifikacije je referenca. Resolver zahteva centralni A, aktivno mapiranje, PGI rolu i tačno jedan PGI_KOR spojen preko normalizovane SIFRA_PI, sa TIP_PRIV_PRIP='TEH', TIP_IZV_M='1' i aktivnom komisijom iz PGI.S_KOM čija je šifra 1–8. Vratiti ID_KOR i ID_S_KOM odvojeno od šifre komisije. PGI_KOR.STATUS se izostavlja zbog nekonzistentnog popunjavanja iz administrativne aplikacije. T1–T10 i MRC se ne koriste za ovu autorizaciju. Matrica dozvoljenih polja i dalje sledi §6.2.
 
-Telo GET_KOMISIJA nije dostupno u repozitorijumu. Na odobrenoj testnoj bazi nalog sa pravom čitanja izvora može izvršiti:
+Na poslovnom računaru je 04.12.2026. pregledan GET_KOMISIJA. Dostavljeni SELECT potvrđuje uslove iz §6.1. Telo paketa nije dostupno u repozitorijumu. Na odobrenoj testnoj bazi nalog sa pravom čitanja izvora može izvršiti:
 
 ```sql
 SELECT line, text
@@ -30,7 +30,7 @@ WHERE owner='PGI' AND name='PI_MM_LOCK_PR' AND type='PACKAGE BODY'
 ORDER BY line;
 ```
 
-Ako izvor nije vidljiv, pribaviti odobrenu kopiju od DBA. Uporediti normalizaciju šifre i role, A/NULL semantiku, join i aktivnost komisije, tip šifre, odsustvo legacy statusa i T1–T10/MRC filtera, kriterijum broja kandidata, deduplikaciju, povrat ID_KOR/ID_S_KOM i ORA-20051/20054. Na istim fixture-ima uporediti očekivanu odluku za nula, jedan i više kandidata (uključujući dva profila za istu komisiju), neaktivnu komisiju i ulogu uklonjenu posle prijave. Razlike izneti na pregled pre Go implementacije. Lock pozivi koriste serverski ID_USER, a CHECK_LOCK, poslovni redovi i audit istu sql.Tx. RELEASE zadržava dozvoljeno oslobađanje po periodu, korisniku i tokenu posle gubitka poslovnih prava prema ugovoru paketa.
+Ako izvor nije vidljiv, pribaviti odobrenu kopiju od DBA. Uporediti normalizaciju šifre i role, A/NULL semantiku, join i aktivnost komisije, tip šifre, odsustvo legacy statusa i T1–T10/MRC filtera, kriterijum broja kandidata, deduplikaciju, povrat ID_KOR/ID_S_KOM i ORA-20051/20054. Na istim fixture-ima uporediti očekivanu odluku za nula, jedan i više kandidata (uključujući dva profila za istu komisiju), neaktivnu komisiju i ulogu uklonjenu posle prijave. Eventualne razlike u rezultatima prijaviti pri integracionom pregledu. Lock pozivi koriste serverski ID_USER, a CHECK_LOCK, poslovni redovi i audit istu sql.Tx. RELEASE zadržava dozvoljeno oslobađanje po periodu, korisniku i tokenu posle gubitka poslovnih prava prema ugovoru paketa.
 
 ## DDN – inventar svih javnih upisa u Go routeru
 
@@ -60,9 +60,20 @@ Izvan ovih ruta pregledani su router i ExecContext pozivi. Nije nađen još jeda
 
 Posle 91.2.C sledi 91.3, backend čitanje PGI pripreme. DDN koraci ostaju za posebnu fazu posle mesečnog PGI. Pre produkcionog DDN puštanja treba pregledati kompatibilnost autora i postojeće nedostatke poslovne autorizacije.
 
-## Ulaz za odobrenje 91.2.C
+## Implementacija i integraciona provera 91.2.C
 
-Predloženi repository poziv prima context.Context i serverski IDUser iz authorizeUser(ctx, "PGI"). Čita kandidate po §6.1 sa bindom IDUser. SQL ponovo potvrđuje centralni A, aktuelnu rolu, aktivnu šifru, TEH, TIP_IZV_M i aktivnu komisiju iz dozvoljenog skupa. Vraća mali tip sa ID_KOR, ID_S_KOM i šifrom komisije. Pročitati najviše dva kandidata i proveriti greške iteratora. Nula daje 403, jedan tipizirani profil, dva daju 409 bez biranja prvog. Pre primene potvrditi semantiku brojanja sa stvarnim GET_KOMISIJA, uključujući dva profila iste komisije, dvostruko mapiranje i uklanjanje role posle izdavanja tokena. Stvarno telo paketa trenutno nije dostupno i paritet ostaje otvoren.
+Repository poziv GetPGIMonthlyAuthorization prima context.Context i IDUser iz authorizeUser(ctx, "PGI"). SQL zadržava potvrđene JOIN/WHERE uslove GET_KOMISIJA, uključujući proveru aktuelnog naloga i PGI role, i dodaje projekciju TIS šifre, šifre i naziva komisije. FETCH FIRST 2 ROWS ONLY služi razlikovanju nula, jednog i višestrukih kandidata. Nula daje 403 (Oracle ekvivalent -20051), jedan vraća tipizirani kontekst, a dva daju 409 (Oracle ekvivalent -20054), čak i za dva profila iste komisije. ID_S_KOM je identifikator komisije, a S_KOM.SIFRA određuje dozvoljenu KOM kolonu. Za buduće izmene SQL identifikator birati iz eksplicitne mape 1–8 → KOM1–KOM8.
+
+Na poslovnom računaru proveriti da se naziv komisije čita iz PGI.S_KOM.NAZIV pod nalogom backenda. Dostavljeni SELECT GET_KOMISIJA potvrđuje izbor profila i ID komisije. Naziv je dodatna projekcija Go upita i zahteva proveru naziva kolone i grantova. Izvršiti ceo SELECT iz repository/oraclerepo/pgi_authorization.go sa bindom za tri odobrena testna ID-a i uporediti rezultate ispod. Zatim proveriti skeniranje kroz Go repository metod u odobrenom testnom procesu bez javne rute. Za negativne provere koristiti postojeće fixture za neaktivno mapiranje, nedostajuće TEH/mesečno pravo, neaktivnu ili nedozvoljenu komisiju i više odgovarajućih profila. Ako fixture nedostaje, zabeležiti da scenario još nije potvrđen na Oracle-u.
+
+| ID_USER | TIS_SIFRA | ID_KOR | ID_S_KOM | SIFRA_KOM | NAZIV_KOM |
+| --- | --- | --- | --- | --- | --- |
+| 1 | PIME16 | 311 | 2 | 2 | ZAM |
+| 2 | TD0016 | 92 | 3 | 3 | VN |
+| 3 | PIME10 | 288 | 2 | 2 | ZAM |
+
+Rezultati referentnog SQL-a dostavljeni su 04.12.2026. Izolovani Go testovi proveravaju predikate kao SQL ugovor i simulirane rezultate, uključujući ID komisije različit od šifre, Query/Scan/iterator greške i mapiranje HTTP statusa. 401 dolazi iz zajedničke provere centralnog naloga. Ako se prava promene između centralne provere i SELECT-a kandidata, SELECT ponovo proverava A/PGI i odbija pristup bez odgovarajućeg profila.
+
 
 ## Odluke za pregled
 

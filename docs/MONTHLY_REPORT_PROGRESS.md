@@ -93,9 +93,16 @@ Planirano testiranje je izvršeno u Oracle testnoj bazi uz stvarni AD, lokalni G
 
 - [x] Usaglašena zajednička arhitektura. PGI_KOR i DDN_KOR su merodavni poslovni izvori za pristup aplikaciji, čitanje, upise, obuhvat i posebna prava. Dodatni uslov centralne role za opšti pristup ostaje otvoren.
 - [x] Implementiran i izolovano pokriven zajednički kontekst 91.2.B. Pozivalac ciljano proverava aktuelni nalog i potrebnu centralnu rolu. Postojeći endpointi zadržavaju dosadašnji tok.
-- [ ] 91.2.C posle zasebnog odobrenja i provere stvarnog GET_KOMISIJA. Obim je PGI resolver za mesečnu pripremu uz postojeće detaljne uslove.
+- [x] 91.2.C odobrena i implementirana za PGI mesečnu pripremu. Uslovi GET_KOMISIJA potvrđeni su pregledom na poslovnom računaru. Go resolver čeka Oracle integracionu proveru i pregled.
 - [ ] Posle 91.2.C sledi 91.3 za PGI backend čitanje pripreme. Lock pozivi, poslovni upisi i istorija pripadaju 91.4 i 91.5. Autorizacija postojećih PGI čitanja i ostalih izveštaja je zaseban posao.
 - [ ] 91.2.D/E odložene do posle mesečnog PGI. Inventar, rizici i pitanja ostaju u planu. Pre produkcionog DDN puštanja razmotriti kompatibilnost autora i zatečene rizike.
 - 91.1 formalno ostaje otvorena. REG-01 čeka Oracle dijagnostiku, REG-02 je zasebna frontend nepravilnost. Oba nalaza su otvorena i ne blokiraju lokalni PGI razvoj.
 
 [Specifikacija](AUTHORIZATION_SPECIFICATION.md) · [Plan 91.2](PHASE_91_2_AUTHORIZATION_PLAN.md)
+
+### Potvrde od 04.12.2026.
+
+- 91.2.B je odobrena. Na poslovnom računaru sa Go 1.27.3 prošli su go build ./..., go vet ./..., svih 13 scenarija TestAuthorizeUser i Oracle integracioni TestGetAuthUserByID. Potvrđeni su ID_USER=1, očekivano AD ime i aktuelne role BI, DDN i PGI.
+- Parametrizovani TestGetAuthUserByID već se nalazi u repozitorijumu od a1b65d7. Koristi testni ID, očekivano AD ime i očekivane role iz okruženja.
+- 91.2.C dodaje tipizirani kontekst i namensko repository čitanje. Dostavljeni rezultati referentnog SQL-a za tri profila i koraci provere Go skeniranja su u [planu 91.2](PHASE_91_2_AUTHORIZATION_PLAN.md). Za 91.3 potrebno je zasebno odobrenje.
+- Lokalne provere 91.2.C (Go 1.27.4): build i vet paketa cmd/api i repository/oraclerepo su prošli. Test binarni fajlovi iz oba paketa su kompajlirani, ali Windows Application Control je blokirao izvršavanje. Build i vet celog repozitorijuma lokalno su blokirani pristupom module cache-u za zerolog. Git diff --check je prošao.

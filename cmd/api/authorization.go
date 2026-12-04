@@ -27,8 +27,7 @@ func (server *Server) authorizeUser(ctx *gin.Context, requiredRole string) (*mod
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
 		return nil, false
 	}
-	var connectionError *net.OpError
-	if errors.Is(err, driver.ErrBadConn) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &connectionError) {
+	if authorizationStoreUnavailable(err) {
 		authInfrastructureError(ctx, "authorization user lookup")
 		ctx.Abort()
 		return nil, false
@@ -49,4 +48,9 @@ func (server *Server) authorizeUser(ctx *gin.Context, requiredRole string) (*mod
 	}
 	ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "nedovoljna ovlašćenja"})
 	return nil, false
+}
+
+func authorizationStoreUnavailable(err error) bool {
+	var connectionError *net.OpError
+	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &connectionError)
 }

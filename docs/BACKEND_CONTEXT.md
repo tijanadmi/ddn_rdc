@@ -103,3 +103,7 @@ Dana 03.12.2026. pozitivan AD login, Oracle čitanje, centralni profil, obnova r
 Aktuelna centralna rola i poslovna prava imaju zasebne provere. PGI_KOR i DDN_KOR preko aktivnih TIS mapiranja odlučuju o poslovnom pristupu, čitanju, upisima, obuhvatu i posebnim pravima u narednim fazama. Opšti pristup može imati više profila, dok operacija sa zahtevom za jednoznačnost odbija višeznačnost. Dodatni uslov centralne role za opšti PGI/DDN pristup ostaje otvoren. Mesečna priprema i dalje zahteva PGI i detaljna prava prema §6.1.
 
 Centralni kontekst razlikuje 401 (nevažeći kontekst ili nalog), 403 (nedostaje tražena aktuelna rola), 503 (prepoznata nedostupnost veze ili rok zahteva) i 500 (neočekivan rezultat/greška). Budući resolver mapira konflikt poslovnog profila na 409. [Plan 91.2](PHASE_91_2_AUTHORIZATION_PLAN.md)
+
+## 91.2.C – PGI autorizacija mesečne pripreme
+
+Server.authorizePGIMonthlyPreparation koristi authorizeUser sa PGI rolom, pa prosleđuje IDUser u GetPGIMonthlyAuthorization. Repository SQL ponavlja proveru naloga i role i koristi iste uslove izbora kao GET_KOMISIJA. Tip models.PGIMonthlyAuthorization odvaja IDSKom od SifraKom. Nula kandidata daje 403, dva daju 409, a infrastrukturne greške zadržavaju zajedničko mapiranje. Resolver je spreman za buduće namenske operacije. Status integracione provere i referentni rezultati su u [planu 91.2](PHASE_91_2_AUTHORIZATION_PLAN.md).
