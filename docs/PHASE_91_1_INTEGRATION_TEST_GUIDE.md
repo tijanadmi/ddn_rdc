@@ -290,3 +290,44 @@ Zaustavi lokalni backend sa `Ctrl+C` i zatvori namenske terminale da se uklone p
 ### Evidencija izvršenog kruga od 03.12.2026.
 
 [Rezultati C.1–C.12](PHASE_91_1_INTEGRATION_TEST_RESULTS.md) navode koje provere su stvarno izvršene, uslovne i neizvršene. Značajan deo ručnih provera izveden je kroz Chrome DevTools (Network, Application i profilni odgovori), umesto predloženih PowerShell skripti. Skripte ostaju ponovljiv postupak za kontrolisane sesije. Za uslovnu proveru tipa ili isteka zabeleži da je odgovarajući cookie zaista poslat i da je rok potvrđen, bez kopiranja poverljive vrednosti u zapisnik. Za konkretne regresione korake vidi [REG-01 i REG-02](PHASE_91_1_REGRESSION_ANALYSIS.md).
+
+## Dodatni integracioni test – GetAuthUserByID
+
+Datum implementacije i verifikacije: 04.12.2026.
+
+U okviru verifikacije faze 91.2.B dodat je parametrizovani integracioni test `TestGetAuthUserByID` u fajlu `repository/oraclerepo/user_test.go`.
+
+Test proverava centralni identitet, AD korisničko ime i aktuelne role korisnika direktno iz Oracle baze.
+
+### Environment varijable
+
+| Varijabla | Namena |
+|---|---|
+| TIS_ORACLE_TEST | Vrednost 1 aktivira Oracle integracione testove |
+| TIS_ORACLE_TEST_USERNAME | Očekivano AD korisničko ime |
+| TIS_ORACLE_TEST_USER_ID | Očekivani pozitivni centralni ID korisnika |
+| TIS_ORACLE_TEST_ROLES | Očekivane role, razdvojene zarezom |
+
+Redosled rola nije bitan. Eksplicitno definisana prazna vrednost TIS_ORACLE_TEST_ROLES predstavlja korisnika bez rola.
+
+Komanda za izvršavanje testa:
+
+`go test -count=1 -v ./repository/oraclerepo -run '^TestGetAuthUserByID$'`
+
+Pre izvršavanja obavezno potvrditi da konfiguracija konekcije vodi na testnu Oracle bazu. Nakon izvršavanja isključiti Oracle integracione testove i ukloniti privremene environment varijable.
+
+Test ne menja podatke u bazi i ne koristi AD autentifikaciju.
+
+### Rezultati verifikacije
+
+- Testiranje tri različita centralna korisnika: PASS.
+- Testiranje korisnika sa više rola: PASS.
+- Testiranje korisnika sa jednom rolom: PASS.
+- Negativni test sa namerno pogrešnim očekivanim rolama: očekivani FAIL, potvrđena ispravnost provere.
+- Preskakanje integracionog testa kada je TIS_ORACLE_TEST=0: PASS.
+- go test -count=1 ./...: PASS.
+- go build ./...: PASS.
+- go vet ./...: PASS.
+- git diff --check: PASS.
+
+Sve provere izvršene su na poslovnom računaru, uz Go 1.27.3. Poslovni kod, Oracle objekti i korisnička prava nisu menjani tokom implementacije i testiranja ove funkcije.
