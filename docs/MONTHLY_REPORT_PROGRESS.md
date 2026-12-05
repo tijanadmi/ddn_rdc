@@ -94,7 +94,7 @@ Planirano testiranje je izvršeno u Oracle testnoj bazi uz stvarni AD, lokalni G
 - [x] Usaglašena zajednička arhitektura. PGI_KOR i DDN_KOR su merodavni poslovni izvori za pristup aplikaciji, čitanje, upise, obuhvat i posebna prava. Dodatni uslov centralne role za opšti pristup ostaje otvoren.
 - [x] Implementiran i izolovano pokriven zajednički kontekst 91.2.B. Pozivalac ciljano proverava aktuelni nalog i potrebnu centralnu rolu. Postojeći endpointi zadržavaju dosadašnji tok.
 - [x] 91.2.C završena u obuhvatu PGI autorizacionog resolvera za mesečnu pripremu. Potvrđen je paritet sa GET_KOMISIJA, izvršavanje Go SQL-a pod TED na testnoj bazi i aktivan status svih osam komisija.
-- [ ] Redosled narednih faza je 91.3 (backend čitanje), odmah zatim 91.6 (osnovna React forma za pregled), pa 91.4 i 91.5 (zaključavanje, čuvanje i istorija, uključujući autorizaciju pojedinačnih izmena polja). Autorizacija postojećih PGI čitanja i ostalih izveštaja je zaseban posao.
+- [x] 91.3 – backend čitanje završeno u planiranom obimu. Slede 91.6 (osnovni React pregled), 91.4 (zaključavanje) i 91.5 (upis i istorija, uključujući autorizaciju pojedinačnih izmena polja). Autorizacija postojećih PGI čitanja i ostalih izveštaja je zaseban posao.
 - [ ] 91.2.D/E odložene do posle mesečnog PGI. Inventar, rizici i pitanja ostaju u planu. Pre produkcionog DDN puštanja razmotriti kompatibilnost autora i zatečene rizike.
 - 91.1 formalno ostaje otvorena. REG-01 čeka Oracle dijagnostiku, REG-02 je zasebna frontend nepravilnost. Oba nalaza su otvorena i ne blokiraju lokalni PGI razvoj.
 
@@ -186,4 +186,57 @@ Izolovani testovi pokrivaju mapiranje i NULL novih kolona, redosled projekcije, 
 
 Zadržava se kompletno mesečno čitanje za jednu tačku bez serverske paginacije. React lokalno paginira cele grupe. Dodatne SQL optimizacije se odlažu do konačne procene nakon HTTP i React provera.
 
-Redosled nastavka je **91.3.C** (read-only GET), **91.3.D** (HTTP testiranje), pa direktno **91.6** (osnovni React pregled). Zaključavanje, upis i istorija slede posle pregleda.
+
+## 91.3.D.3 – završna HTTP verifikacija i zatvaranje 91.3
+
+- [x] 91.3.A – analiza.
+- [x] 91.3.B – modeli, repository i Oracle integracioni testovi.
+- [x] 91.3.C – read-only GET endpointi i izolovani HTTP testovi.
+- [x] 91.3.D – funkcionalna HTTP provera, merenja i završna dokumentacija.
+
+Na radnom računaru prošli su `go test -count=1 ./...`, `go build ./...` i `go vet ./...`. Automatizovani HTTP testovi prošli su 26/26, a prethodni Oracle integracioni testovi 12/12.
+
+### Funkcionalni HTTP testovi na EMSDB19CTEST
+
+GET /mesecni/priprema/komisije vratio je HTTP 200 za 5,9497 ms, sa aktivnom komisijom ID 2, šifra „2”, naziv ZAM, i podržanim tačkama 1–4.
+
+| Period | Tačka | Grupe | Stavke | HTTP status | Vreme (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2020-03 | T1 | 57 | 80 | 200 | 350,1278 |
+| 2020-03 | T2 | 0 | 0 | 200 | 107,8541 |
+| 2020-03 | T3 | 14 | 14 | 200 | 212,2644 |
+| 2020-03 | T4 | 13 | 0 | 200 | 16,6789 |
+
+Pregled uzoraka potvrdio je grupni ključ i redne brojeve, izbore svih osam komisija (uključujući druge komisije), grupni TEKST i pojedinačni OPIS, ID_PI_DD kao string, očuvanje NULL vrednosti, odvojene originalne podatke i korekcije komisija 2, 3 i 4 i prikaz srpskih karaktera. T2 vraća dogadjaji: [], T3 zadržava DD:HH, a T4 vraća MRC, TEKST, OPIST4 i stavke: [].
+
+### Negativni HTTP testovi
+
+| Slučaj | Status |
+| --- | ---: |
+| Mesec 13 | 400 |
+| Nedostaje obavezan parametar | 400 |
+| Tačka 5 | 400 |
+| Dodatni parametar komisija=3 | 400 nakon ponovne prijave |
+| Neprijavljen korisnik | 401 |
+| Dodatni utm_source na endpointu za komisije | 400 |
+
+Zahtev sa komisija=3 prvobitno je vratio 401. Nakon ponovne prijave vratio je očekivani 400. Prvi ishod je u skladu sa pretpostavkom o isteku access tokena. Tačan uzrok i ishod eventualne obnove tokena nisu nezavisno potvrđeni.
+
+### Veliki meseci
+
+| Period | Tačka | Grupe | Stavke | HTTP status | Vreme (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1999-05 | T1 | 375 | 892 | 200 | 1852,6138 |
+| 1999-05 | T2 | 298 | 2661 | 200 | 5048,3114 |
+| 1999-06 | T3 | 1764 | 1777 | 200 | 3048,4117 |
+| 1999-05 | T4 | 31 | 0 | 200 | 58,599 |
+
+Brojevi grupa i stavki u HTTP odgovorima poklapaju se sa Oracle integracionim testovima. Vremena su pojedinačna merenja. Veličina stvarnih HTTP odgovora i vreme React renderovanja nisu mereni.
+
+### Odluke i preostale provere
+
+Performanse su prihvatljive za početnu verziju. Zadržava se ceo mesec za jednu tačku bez serverske paginacije. U 91.6 predvideti lokalno filtriranje i paginaciju po celim grupama, indikator učitavanja i TanStack Query keširanje. Dodatna Oracle optimizacija trenutno nije potrebna. Performanse ponovo proceniti sa React formom.
+
+Negativni autorizacioni scenariji uz stvarne promene prava u Oracle-u ostaju otvoreni. Pre upisa potvrditi razliku između originalnih, efektivnih i stvarno unetih korekcija. Ostale ranije evidentirane otvorene stavke zadržavaju svoj status.
+
+Sledi 91.6, osnovna read-only React forma za T1–T4. Posle nje slede 91.4 za zaključavanje i 91.5 za upis i istoriju.
