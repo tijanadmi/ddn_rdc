@@ -163,6 +163,8 @@ func (server *Server) setupRouter() {
 	authRoutes.GET("/interruptionofusers_excel", server.listExcelDDNInterruptionOfDeliveryK)
 
 	authRoutes.GET("/mesecni", server.listPiMM)
+	authRoutes.GET("/mesecni/priprema/komisije", server.getPiMMPreparationCommissions)
+	authRoutes.GET("/mesecni/priprema", server.getPiMMPreparation)
 	authRoutes.GET("/mesecnip", server.listPiMMByPage)
 	authRoutes.GET("/mesecnit4", server.listPiMMT4)
 	authRoutes.GET("/mesecnit4p", server.listPiMMT4ByPage)
