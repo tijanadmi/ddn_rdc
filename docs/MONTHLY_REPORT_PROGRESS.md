@@ -255,4 +255,24 @@ Sledi 91.6, osnovna read-only React forma za T1–T4. Posle nje slede 91.4 za za
 
 Ove vrednosti potvrđene su direktnim SQL-om na Oracle testnoj bazi. Mart 2015. zadovoljava i kontrolni PI_DD upit i Forms broj grupa. Ranijih 1764/1777 (jun 1999) i 259/263 (mart 2015) dobijeno je bez dodatnog T3 predikata. Prethodne Oracle, JSON i HTTP mere ostaju istorijski rezultati. Za jun 1999. ostaviti opcione očekivane dužine i fragment TEKST-a nezadate dok se ne potvrde nad ispravljenim skupom. Veličinu JSON-a i vremena izmeriti ponovo.
 
-Izolovani testovi proveravaju SQL ugovor, bind granice, prestupni i neprestupni februar i prelazak iz decembra u januar. Oracle integracionu komandu iz prethodnog odeljka ponoviti sa gore navedenim parametrima na potvrđenom testnom odredištu. Go Oracle i stvarne HTTP provere na poslovnom računaru još predstoje.
+Izolovani testovi proveravaju SQL ugovor, bind granice, prestupni i neprestupni februar i prelazak iz decembra u januar. Oracle integracionu komandu iz prethodnog odeljka ponoviti sa gore navedenim parametrima na potvrđenom testnom odredištu. Go Oracle i stvarne HTTP provere potvrđene su na poslovnom računaru. Rezultati su u završnom zapisu 91.6.E.
+
+## 91.6.E – zatvaranje read-only faze
+
+**91.6 je završena u read-only obimu.** Na poslovnom računaru potvrđeni su prikaz T1–T4 i optimizovane širine kolona, kontrast izabranog reda i aktivne komisije u obe teme, promena teme uz zadržanu selekciju, splitter i nezavisno skrolovanje. Provereni su prikazi za ZAM, VN i DV, dvoredno originalno i efektivno trajanje za VN i DV, proširena lokalna pretraga i formatirani datumi i vremena. Potvrđeni su brojači pronađenih grupa i stavki, paginacija po celim grupama i odvojene poruke za prazan period i pretragu bez pogodaka.
+
+Frontend commitovi obuhvataju početni prikaz u d0f6977, kompaktan raspored u 44ba065, kompletiranje T1–T4 i splitter u be3902c i završne korekcije u d60eb0e. Backend read API je evidentiran u 2445dd7, a Forms uslov za T3 u a2b8ad4. Vite upozorenje o veličini paketa je neblokirajuće.
+
+### T3 – ponovljene Oracle i HTTP provere
+
+Sva tri Oracle integraciona testa sa ispravljenim WHERE uslovom su PASS i potvrđeni su odgovarajući HTTP rezultati. Kompletni go test ./... -count=1, go build ./... i go vet ./... prošli su na poslovnom računaru.
+
+| Period | Događaji | Stavke | Repository vreme (ms) | Ukupno znakova teksta | Maks. tekst | JSON bajtovi |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1999-06 | 87 | 87 | 229.2619 | 9915 | 393 | 158398 |
+| 2015-03 | 16 | 18 | 123.319 | 7724 | 1705 | 43202 |
+| 2020-03 | 14 | 14 | 118.871 | 5595 | 914 | 33997 |
+
+Vremena u tabeli su pojedinačna repository merenja. Prethodna merenja sa starim T3 predikatom ostaju istorijska.
+
+Sledeća faza je **91.4 – backend zaključavanje mesečne pripreme**. Pre upisa i dalje treba razjasniti kako razlikovati stvarno unetu komisijsku korekciju od efektivne vrednosti izvedene iz originala. Ostala ranije evidentirana otvorena pitanja zadržavaju status.
