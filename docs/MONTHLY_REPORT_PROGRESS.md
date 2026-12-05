@@ -132,11 +132,11 @@ Maksimumi pojedinačnih mera mogu biti iz različitih meseci. Komisijske napomen
 | T4 maj 1996. | 52 | 64 ms | TED |
 | T4 maj 1999. | 31 | 87 ms | TED |
 
-Dostavljeni rezultati su iz EMSDB19CTEST. Brojevi odgovaraju kontrolnim upitima, a TED ima pristup oba view-a. TOAD Query Viewer prikazuje 25 obrađenih redova. Vreme kompletnog čitanja sa CLOB sadržajem, veličina JSON-a i ukupno HTTP vreme ostaju za naredne provere. Za duge CLOB vrednosti predviđeni su T1 i T4 iz maja 1999. (4096 i 5982 karaktera), uz poređenje punog sadržaja i ćirilice.
+Dostavljeni rezultati su iz EMSDB19CTEST. Brojevi odgovaraju kontrolnim upitima, a TED ima pristup oba view-a. TOAD Query Viewer prikazuje 25 obrađenih redova. Završna merenja kompletnog repository čitanja sa CLOB sadržajem i veličine JSON-a prikazana su ispod. Ukupno HTTP vreme ostaje za 91.3.D.
 
 ### Implementacija repository sloja
 
-Dostavljeni Oracle metapodaci potvrđuju 85 kolona u PI_MM_PRIP_V i 17 u PI_T4_MM_PRIP_V. T4 DDL i metapodaci se slažu. Projekcije obuhvataju svih 85 i 17 kolona, uključujući STATUS, DATPRI i DATIZM za T4 događaje. Grupni status i datumi kod T1–T3 proveravaju se zajedno sa grupnim tekstom i izborima. T1–T3 vraćaju grupni TEKST i izbore KOM1–KOM8, stavke sa identifikatorima, OPIS, originalna vremena i oba trajanja TRAJ/TRAJ1, podatke za prikaz i odvojene ZAM, VN i DV korekcije. T4 vraća grupni ključ, TEKST, izbore, MRC i OPIST4, sa praznim nizom stavki. FUP se prenosi iz view-a bez dodatne klasifikacije. Upiti čitaju poluotvoreni mesečni opseg, bez limita redova. CLOB se čita u celosti direktno iz projekcije, a Oracle integracija treba da potvrdi sadržaj i dužinu. Metapodaci potvrđuju TEKST kao CLOB, DATIZV/VREPOC/VREZAV kao DATE i tehničke ID kao NUMBER(19,0). DATA_LENGTH=4000 za CLOB se ne koristi kao ograničenje teksta. TRAJ, TRAJ1, TRAJ_DV i TRAJ_VNO su VARCHAR2(8) i prenose se bez konverzije. NAPON (NUMBER(5,2)) i SNAGA (NUMBER(8,2)) projektuju se kao nullable decimalni tekst sa tačkom, nezavisno od NLS postavke sesije. Potvrda stvarnog mapiranja i dugog teksta ostaje deo Oracle integracije.
+Dostavljeni Oracle metapodaci potvrđuju 85 kolona u PI_MM_PRIP_V i 17 u PI_T4_MM_PRIP_V. T4 DDL i metapodaci se slažu. Projekcije obuhvataju svih 85 i 17 kolona, uključujući STATUS, DATPRI i DATIZM za T4 događaje. Grupni status i datumi kod T1–T3 proveravaju se zajedno sa grupnim tekstom i izborima. T1–T3 vraćaju grupni TEKST i izbore KOM1–KOM8, stavke sa identifikatorima, OPIS, originalna vremena i oba trajanja TRAJ/TRAJ1, podatke za prikaz i odvojene ZAM, VN i DV korekcije. T4 vraća grupni ključ, TEKST, izbore, MRC i OPIST4, sa praznim nizom stavki. FUP se prenosi iz view-a bez dodatne klasifikacije. Upiti čitaju poluotvoreni mesečni opseg, bez limita redova. CLOB se čita direktno iz projekcije. Završne Oracle provere čitanja dugog teksta navedene su ispod. Metapodaci potvrđuju TEKST kao CLOB, DATIZV/VREPOC/VREZAV kao DATE i tehničke ID kao NUMBER(19,0). DATA_LENGTH=4000 za CLOB se ne koristi kao ograničenje teksta. TRAJ, TRAJ1, TRAJ_DV i TRAJ_VNO su VARCHAR2(8) i prenose se bez konverzije. NAPON (NUMBER(5,2)) i SNAGA (NUMBER(8,2)) projektuju se kao nullable decimalni tekst sa tačkom, nezavisno od NLS postavke sesije.
 
 ### Oracle integraciona provera 91.3.B
 
@@ -156,8 +156,34 @@ Pre uključivanja TIS_ORACLE_TEST=1 proveriti efektivni DB_SOURCE i DB_DRIVER, t
 go test -count=1 -v ./repository/oraclerepo -run '^TestGetPiMMPreparationIntegration$'
 ```
 
-Za mart 2020. očekivati parove grupa/stavki 57/80, 0/0, 14/14 i 13/0 za T1–T4. Za maj 1999. proveriti T1 sa 892 stavke i brojem grupa iz kontrolnog upita za isti mesec, kao i T4 sa 31 grupom i 0 stavki. Potvrditi najveće referentne dužine, 4096 i 5982 znakova, i porediti sadržaj dugog teksta sa Oracle vrednošću. Sa TIS_ORACLE_TEST=0 integracija preskače konekciju. Posle pregleda repository sloja sledi 91.3.C za GET endpointe, završne backend provere i 91.6.
+Za mart 2020. očekivati parove grupa/stavki 57/80, 0/0, 14/14 i 13/0 za T1–T4. Za maj 1999. proveriti T1 sa 892 stavke i brojem grupa iz kontrolnog upita za isti mesec, kao i T4 sa 31 grupom i 0 stavki. Potvrditi najveće referentne dužine, 4096 i 5982 znakova, i porediti sadržaj dugog teksta sa Oracle vrednošću. Sa TIS_ORACLE_TEST=0 integracija preskače konekciju. Završni rezultati za ove periode zabeleženi su ispod.
 
 Izolovani testovi pokrivaju mapiranje i NULL novih kolona, redosled projekcije, velike identifikatore, pune datume, duge Unicode tekstove, grupne konflikte i granice meseca. Oracle integracioni test beleži vreme kompletnog repository čitanja, broj grupa i stavki, zbirnu i najveću dužinu TEKST-a, vreme JSON serijalizacije i veličinu JSON-a u bajtovima. Log sadrži samo mere. Vremenski prag prolaza nije uveden. Ukupno HTTP vreme meriće se u 91.3.D.
 
-91.3.B ostaje otvorena do uspešnog izvršavanja izolovanih i Oracle integracionih testova.
+### 91.3.B.7 – završni rezultati
+
+**91.3.B je završena.** Na poslovnom računaru su za commit 5988288 prošli go test -count=1 ./..., go build ./... i go vet ./.... Svih 12 izvršavanja TestGetPiMMPreparationIntegration prošlo je na EMSDB19CTEST pod nalogom TED.
+
+| Period | Tačka | Grupe | Stavke | Ukupno TEKST karaktera | Max TEKST | Repository ms | JSON marshal ms | JSON bajtova |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2020-03 | 1 | 57 | 80 | 21694 | 1153 | 352.4293 | 1.7355 | 167183 |
+| 2020-03 | 2 | 0 | 0 | 0 | 0 | 6.9734 | 0 | 46 |
+| 2020-03 | 3 | 14 | 14 | 5595 | 914 | 215.4605 | 0.5701 | 33997 |
+| 2020-03 | 4 | 13 | 0 | 11821 | 3157 | 20.0643 | 0 | 17191 |
+| 1999-05 | 1 | 375 | 892 | 105842 | 4096 | 1812.3486 | 8.4698 | 1508536 |
+| 1999-05 | 4 | 31 | 0 | 89344 | 5982 | 60.7334 | 0.5047 | 101150 |
+| 2010-10 | 1 | 35 | 52 | 9333 | 936 | 259.7844 | 0.8066 | 100310 |
+| 1999-05 | 2 | 298 | 2661 | 87616 | 4096 | 4823.6983 | 15.9097 | 3902208 |
+| 2018-05 | 2 | 458 | 963 | 149927 | 1157 | 2030.4475 | 10.5883 | 1914430 |
+| 2015-09 | 2 | 455 | 935 | 163852 | 2126 | 1989.7007 | 11.6216 | 1871447 |
+| 1999-06 | 3 | 1764 | 1777 | 211918 | 400 | 3207.3658 | 14.2111 | 3237001 |
+| 1996-05 | 4 | 52 | 0 | 5428 | 434 | 21.9162 | 0 | 18816 |
+
+- Brojevi grupa i stavki provereni su u svih 12 slučajeva, uključujući prazan T2 rezultat i velike istorijske mesece. Svi rezultati su uspešno serijalizovani u JSON.
+- Potvrđeno je čitanje CLOB-a dužeg od 4000 karaktera iz oba view-a na testiranim podacima. Za T1, oktobar 2010, potvrđen je konkretan srpski ćirilični fragment.
+- Tabela beleži sve izmerene dužine. Opcione očekivane dužine nisu bile zadate za svaki slučaj. Maksimum za T2 u maju 2018. je samo evidentiran, kao i zbir i maksimum za T4 u maju 1996. Kompletan sadržaj svih tekstova nije poređen karakter po karakter.
+- Najduže repository čitanje bilo je 4823.6983 ms (oko 4,824 s), a najveći JSON 3902208 bajtova. Oba su iz T2 za maj 1999. Vremena su pojedinačna merenja. HTTP endpointi, React prikaz, zaključavanje i upis nisu bili deo testiranja.
+
+Zadržava se kompletno mesečno čitanje za jednu tačku bez serverske paginacije. React lokalno paginira cele grupe. Dodatne SQL optimizacije se odlažu do konačne procene nakon HTTP i React provera.
+
+Redosled nastavka je **91.3.C** (read-only GET), **91.3.D** (HTTP testiranje), pa direktno **91.6** (osnovni React pregled). Zaključavanje, upis i istorija slede posle pregleda.
