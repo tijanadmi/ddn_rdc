@@ -80,12 +80,18 @@ func TestGetPiMMPreparation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := sql.OpenDB(authQuery(func(query string, args []driver.NamedValue) (driver.Rows, error) {
-				require.Equal(t, []driver.NamedValue{
+				expectedArgs := []driver.NamedValue{
 					{Ordinal: 1, Value: "2020-03-01"}, {Ordinal: 2, Value: "2020-04-01"},
 					{Ordinal: 3, Value: int64(tc.point)},
-				}, args)
+				}
+				if tc.point == 3 {
+					expectedArgs = append(expectedArgs, driver.NamedValue{Ordinal: 4, Value: "2020-03-31"})
+				}
+				require.Equal(t, expectedArgs, args)
 				columnCount := len(first)
-				if tc.point == 4 {
+				if tc.point == 3 {
+					require.Equal(t, piMMPreparationT3Query, query)
+				} else if tc.point == 4 {
 					require.Equal(t, piMMPreparationT4Query, query)
 					columnCount = len(t4)
 				} else {
@@ -273,6 +279,49 @@ func TestGetPiMMPreparationPeriod(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	_, err := (&OracleDBRepo{DB: db}).GetPiMMPreparation(context.Background(), 2020, 12, 4)
 	require.NoError(t, err)
+}
+
+func TestGetPiMMPreparationT3Filter(t *testing.T) {
+	for _, period := range []struct {
+		name                string
+		year, month         int
+		start, end, lastDay string
+	}{
+		{"leap February", 2020, 2, "2020-02-01", "2020-03-01", "2020-02-29"},
+		{"non-leap February", 2019, 2, "2019-02-01", "2019-03-01", "2019-02-28"},
+		{"December", 2020, 12, "2020-12-01", "2021-01-01", "2020-12-31"},
+	} {
+		t.Run(period.name, func(t *testing.T) {
+			db := sql.OpenDB(authQuery(func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				require.Contains(t, query, `WHERE v.DATIZV >= TO_DATE(:1, 'YYYY-MM-DD')
+  AND v.DATIZV < TO_DATE(:2, 'YYYY-MM-DD')
+  AND v.ID_S_TIPD = :3
+  AND (v.VREZAV IS NOT NULL OR v.DATIZV >= TO_DATE(:4, 'YYYY-MM-DD'))
+ORDER BY v.DATIZV, v.ID_S_TIPD, v.ID1, v.ID2, v.VREPOC, v.ID_PI_DD`)
+				require.Equal(t, []driver.NamedValue{
+					{Ordinal: 1, Value: period.start}, {Ordinal: 2, Value: period.end},
+					{Ordinal: 3, Value: int64(3)}, {Ordinal: 4, Value: period.lastDay},
+				}, args)
+
+				// Mock the rows Oracle should return for the checked predicate.
+				// The closed item is from the first day, the open one from the last.
+				closed := make([]driver.Value, 85)
+				closed[0], closed[1], closed[2], closed[12], closed[17] =
+					period.start+"T00:00:00", int64(3), "1", "101", period.lastDay+"T06:00:00"
+				open := make([]driver.Value, 85)
+				open[0], open[1], open[2], open[12] = period.lastDay+"T23:59:59", int64(3), "2", "102"
+				return &authRows{columns: make([]string, 85), values: [][]driver.Value{closed, open}}, nil
+			}))
+			t.Cleanup(func() { _ = db.Close() })
+			got, err := (&OracleDBRepo{DB: db}).GetPiMMPreparation(context.Background(), period.year, period.month, 3)
+			require.NoError(t, err)
+			require.Equal(t, 2, got.TotalGroups)
+			require.Equal(t, 2, got.TotalRows)
+			require.NotNil(t, got.Events[0].Items[0].Original.Vrezav)
+			require.Nil(t, got.Events[1].Items[0].Original.Vrezav)
+			require.Equal(t, period.lastDay+"T23:59:59", got.Events[1].Key.Datizv)
+		})
+	}
 }
 
 func TestGetPiMMPreparationIntegration(t *testing.T) {

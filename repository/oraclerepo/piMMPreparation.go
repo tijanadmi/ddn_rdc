@@ -9,7 +9,7 @@ import (
 	"github.com/tijanadmi/ddn_rdc/models"
 )
 
-const piMMPreparationQuery = `
+const piMMPreparationSelect = `
 SELECT TO_CHAR(v.DATIZV, 'YYYY-MM-DD"T"HH24:MI:SS'), v.ID_S_TIPD, TO_CHAR(v.ID1, 'TM9'),
        v.TEKST, v.KOM1, v.KOM2, v.KOM3, v.KOM4, v.KOM5, v.KOM6, v.KOM7, v.KOM8,
        TO_CHAR(v.ID_PI_DD, 'TM9'), TO_CHAR(v.ID_PI_PI, 'TM9'), TO_CHAR(v.ID2, 'TM9'), v.OPIS,
@@ -35,8 +35,16 @@ SELECT TO_CHAR(v.DATIZV, 'YYYY-MM-DD"T"HH24:MI:SS'), v.ID_S_TIPD, TO_CHAR(v.ID1,
 FROM PGI.PI_MM_PRIP_V v
 WHERE v.DATIZV >= TO_DATE(:1, 'YYYY-MM-DD')
   AND v.DATIZV < TO_DATE(:2, 'YYYY-MM-DD')
-  AND v.ID_S_TIPD = :3
+  AND v.ID_S_TIPD = :3`
+
+const piMMPreparationOrder = `
 ORDER BY v.DATIZV, v.ID_S_TIPD, v.ID1, v.ID2, v.VREPOC, v.ID_PI_DD`
+
+const piMMPreparationQuery = piMMPreparationSelect + piMMPreparationOrder
+
+// Forms includes open T3 items only on the final report day of the month.
+const piMMPreparationT3Query = piMMPreparationSelect + `
+  AND (v.VREZAV IS NOT NULL OR v.DATIZV >= TO_DATE(:4, 'YYYY-MM-DD'))` + piMMPreparationOrder
 
 const piMMPreparationT4Query = `
 SELECT TO_CHAR(v.DATIZV, 'YYYY-MM-DD"T"HH24:MI:SS'), v.ID_S_TIPD, TO_CHAR(v.ID1, 'TM9'),
@@ -60,10 +68,15 @@ func (m *OracleDBRepo) GetPiMMPreparation(ctx context.Context, year, month, tipd
 	}
 
 	query := piMMPreparationQuery
-	if tipd == 4 {
+	args := []any{start.Format(time.DateOnly), end.Format(time.DateOnly), tipd}
+	switch tipd {
+	case 3:
+		query = piMMPreparationT3Query
+		args = append(args, end.AddDate(0, 0, -1).Format(time.DateOnly))
+	case 4:
 		query = piMMPreparationT4Query
 	}
-	rows, err := m.DB.QueryContext(ctx, query, start.Format(time.DateOnly), end.Format(time.DateOnly), tipd)
+	rows, err := m.DB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return models.PreparationResult{}, fmt.Errorf("query monthly preparation: %w", err)
 	}

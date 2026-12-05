@@ -162,6 +162,8 @@ Izolovani testovi pokrivaju mapiranje i NULL novih kolona, redosled projekcije, 
 
 ### 91.3.B.7 – završni rezultati
 
+Ova merenja su istorijski rezultati pre T3 korekcije iz 91.6.C.0.
+
 **91.3.B je završena.** Na poslovnom računaru su za commit 5988288 prošli go test -count=1 ./..., go build ./... i go vet ./.... Svih 12 izvršavanja TestGetPiMMPreparationIntegration prošlo je na EMSDB19CTEST pod nalogom TED.
 
 | Period | Tačka | Grupe | Stavke | Ukupno TEKST karaktera | Max TEKST | Repository ms | JSON marshal ms | JSON bajtova |
@@ -222,7 +224,7 @@ Pregled uzoraka potvrdio je grupni ključ i redne brojeve, izbore svih osam komi
 
 Zahtev sa komisija=3 prvobitno je vratio 401. Nakon ponovne prijave vratio je očekivani 400. Prvi ishod je u skladu sa pretpostavkom o isteku access tokena. Tačan uzrok i ishod eventualne obnove tokena nisu nezavisno potvrđeni.
 
-### Veliki meseci
+### Veliki meseci pre T3 korekcije
 
 | Period | Tačka | Grupe | Stavke | HTTP status | Vreme (ms) |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -240,3 +242,17 @@ Performanse su prihvatljive za početnu verziju. Zadržava se ceo mesec za jednu
 Negativni autorizacioni scenariji uz stvarne promene prava u Oracle-u ostaju otvoreni. Pre upisa potvrditi razliku između originalnih, efektivnih i stvarno unetih korekcija. Ostale ranije evidentirane otvorene stavke zadržavaju svoj status.
 
 Sledi 91.6, osnovna read-only React forma za T1–T4. Posle nje slede 91.4 za zaključavanje i 91.5 za upis i istoriju.
+
+## 91.6.C.0 – Forms uslov za T3
+
+**Implementirano.** Postojeći poluotvoreni opseg ostaje na DATIZV. T3 upit dodatno uključuje samo završene stavke iz celog meseca i otvorene stavke poslednjeg dana. Početak poslednjeg dana računa se od ekskluzivne granice, prvi dan narednog meseca minus jedan kalendarski dan, i prosleđuje kao četvrti bind. Grupisanje koristi postojeći spoj na view-u i formira događaje iz vraćenih stavki.
+
+| TIS_ORACLE_TEST_PREP_MONTH | TIS_ORACLE_TEST_PREP_POINT | TIS_ORACLE_TEST_PREP_GROUPS | TIS_ORACLE_TEST_PREP_ROWS |
+| --- | ---: | ---: | ---: |
+| 1999-06 | 3 | 87 | 87 |
+| 2015-03 | 3 | 16 | 18 |
+| 2020-03 | 3 | 14 | 14 |
+
+Ove vrednosti potvrđene su direktnim SQL-om na Oracle testnoj bazi. Mart 2015. zadovoljava i kontrolni PI_DD upit i Forms broj grupa. Ranijih 1764/1777 (jun 1999) i 259/263 (mart 2015) dobijeno je bez dodatnog T3 predikata. Prethodne Oracle, JSON i HTTP mere ostaju istorijski rezultati. Za jun 1999. ostaviti opcione očekivane dužine i fragment TEKST-a nezadate dok se ne potvrde nad ispravljenim skupom. Veličinu JSON-a i vremena izmeriti ponovo.
+
+Izolovani testovi proveravaju SQL ugovor, bind granice, prestupni i neprestupni februar i prelazak iz decembra u januar. Oracle integracionu komandu iz prethodnog odeljka ponoviti sa gore navedenim parametrima na potvrđenom testnom odredištu. Go Oracle i stvarne HTTP provere na poslovnom računaru još predstoje.

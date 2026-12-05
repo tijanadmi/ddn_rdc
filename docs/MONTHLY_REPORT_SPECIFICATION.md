@@ -38,6 +38,9 @@ Datumi grupe moraju očuvati tačan Oracle ključ; proveriti da li DATIZV ima vr
 Repository modeli obuhvataju punu projekciju pripremnih view-ova. Zadržati nullable vrednosti, datum sa sekundama i decimalne stringove za tehničke identifikatore. Kod T1–T3 proveravati konzistentnost TEKST-a, svih izbora i statusa i datuma grupe među stavkama. Javni read-only JSON ugovor realizovan je u 91.3.C sa namenskim DTO-om. Backend čitanje 91.3.A–D je završeno u planiranom obimu. Sledi osnovni React pregled 91.6 za T1–T4, pa zaključavanje u 91.4 i upis i istorija u 91.5. SQL upiti se zadržavaju do ponovne procene performansi nakon React provere. [Završna HTTP verifikacija](MONTHLY_REPORT_PROGRESS.md#913d3--završna-http-verifikacija-i-zatvaranje-913)
 
 
+**T3 – odabir stavki.** U poluotvorenom mesečnom opsegu uključiti stavku kada VREZAV nije NULL ili kada DATIZV pripada poslednjem kalendarskom danu. Repository računa početak poslednjeg dana iz ekskluzivne gornje granice i prosleđuje ga kao bind. Predikat se primenjuje nad DATIZV bez TRUNC. Grupisanje i brojači nastaju iz rezultata tog upita. Pravilo važi samo za T3 i primenjuje se na serveru.
+
+
 ### Zaključavanje
 
 `PGI.PI_MM_LOCK` ima PK `(PERIOD, ID_S_KOM)` i kolone `ID_USER` (centralni vlasnik), `ID_KOR` (poslovni profil), `LOCK_TOKEN`, `DAT_LOCK`, `DAT_HEARTBEAT` i `DAT_EXPIRE`. Period je prvi dan meseca. Lock važi 5 minuta, heartbeat je na 30 sekundi. Jedan lock pokriva sve tačke za istu komisiju i mesec. Različite komisije rade nezavisno. Oracle generiše token konkretne sesije rada, a istekli lock se može preuzeti novim tokenom. Token ne izlagati drugim korisnicima i ne logovati ga.
