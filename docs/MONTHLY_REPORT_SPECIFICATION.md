@@ -68,6 +68,8 @@ Originalni Oracle integracioni test koristi context timeout od 1 s. Cilj je ukup
 
 Budući HTTP sloj vraća uspešan acquire samo posle potvrđenog commit-a. Ne uvoditi automatsko ponavljanje acquire zahteva, uključujući slučaj nepoznatog ishoda. Frontend sprečava višestruko slanje zahteva za početak izmena, prikazuje stanje čekanja i daje odgovarajuću poruku pri neuspehu. Pre produkcije razmotriti HTTP timeout i oporavak nakon neuspešnog zahteva, uključujući proveru stanja zaključavanja. [Rezultati dijagnostike](MONTHLY_REPORT_PROGRESS.md#914b16d--odluka-posle-oracle-dijagnostike)
 
+Faza 91.4.B je završena nakon uspešnog izvršavanja korigovanog Oracle testa na EMSDB19CTEST pod nalogom TED. Izmerenih 6,0077528 s uz rok context-a od 1 s dalo je očekivano upozorenje preko 4 s. Sve funkcionalne i bezbednosne asercije su prošle. Sledeća faza je 91.4.C – implementacija HTTP handlera i ruta za zaključavanje mesečne pripreme. [Završni rezultati](MONTHLY_REPORT_PROGRESS.md#završna-verifikacija-i-zatvaranje-914b)
+
 ### Transakcije, konkurentnost i istorija
 
 Validirati zahtev i razrešiti aktuelna prava. U jednoj `sql.Tx` pozvati `CHECK_LOCK` sa serverskim `ID_USER`, zaključati poslovne redove doslednim redosledom, proveriti period, tačku, ključeve, dozvoljena polja i originalne vrednosti. Proveru originala raditi pod fizičkim zaključavanjem za relevantna polja. Promena nepovezanog komisijskog polja sama po sebi nije konflikt. Različite komisije mogu kratko čekati na isti fizički red, a ciljane izmene čuvaju tuđe kolone. Forms radi mimo aplikativnog lock-a, pa je ova optimistička provera obavezna i ne sprečava kasnije Forms upise. Proveriti CLOB poređenje, NULL/razmak, semantiku `DATIZM` i validaciju istorijski praznog `TEKST`.

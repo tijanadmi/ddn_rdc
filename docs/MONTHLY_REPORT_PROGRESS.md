@@ -291,4 +291,21 @@ Na poslovnom računaru za EMSDB19CTEST (TED) standardni Go testovi, build i vet 
 
 Privremeno se prihvata odloženo otkazivanje zbog potvrđenog oporavka i čišćenja u testiranim scenarijima. Originalni test zadržava rok od 1 s, upozorava preko 4 s i pada preko 10 s. Watchdog je 12 s, a krajnji rok procesa 60 s. Funkcionalne provere i provere čišćenja ostaju obavezne. Prag od 10 s važi privremeno za integracioni test. Produkcioni odziv i oporavak, uključujući HTTP rokove i ponašanje frontenda, obavezno ponovo proceniti pre produkcije. [Usvojena specifikacija](MONTHLY_REPORT_SPECIFICATION.md#otkazivanje-acquire-poziva)
 
-**91.4.B ostaje otvorena do uspešnog ponovnog izvršavanja korigovanog originalnog Oracle testa na poslovnom računaru.** Faza 91.4.C još nije započeta.
+### Završna verifikacija i zatvaranje 91.4.B
+
+Na poslovnom računaru, nakon commita `de385611db6c82615d25cf7a23988ff5a2ad701d`, prošli su `go test ./... -count=1` za sve pakete, `go build ./...` i `go vet ./...`. Korigovani `TestPiMMPreparationLockContextCancellationIntegration` prošao je na EMSDB19CTEST pod nalogom TED za 6,11 s.
+
+| Provera | Rezultat |
+| --- | --- |
+| Rok context-a | 1 s |
+| Trajanje repository operacije | 6,0077528 s |
+| Istek context-a | `true` |
+| Kategorija greške | `service_unavailable` |
+| Čekanje na pool | 0 čekanja, 0 s |
+| Evidencija prekoračenja cilja od 4 s | Upozorenje evidentirano |
+| Funkcionalne i bezbednosne asercije | Sve prošle |
+| Završna SQL kontrola `PGI.PI_MM_LOCK` | Nema slogova za januar, februar, mart i april 2099. |
+
+Tehničko ograničenje odloženog otkazivanja ostaje evidentirano. Prag od 10 s privremeno važi za prihvatljivost integracionog testa. Produkcioni odziv i oporavak obavezno ponovo proceniti pre produkcije.
+
+**Faza 91.4.B je završena.** Sledeća faza je **91.4.C – Implementacija HTTP handlera i ruta za zaključavanje mesečne pripreme**. Implementacija 91.4.C čeka poseban zahtev.
