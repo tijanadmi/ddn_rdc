@@ -2,6 +2,8 @@ package api
 
 import (
 	"fmt"
+	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-contrib/cors"
@@ -18,7 +20,7 @@ type Server struct {
 	store            db.DatabaseRepo
 	tokenMaker       token.Maker
 	authenticateLDAP func(util.LDAPConfig, string, string) error
-	router           *gin.Engine
+	router           http.Handler
 }
 
 // NewServer creates a new HTTP server and set up routing.
@@ -43,7 +45,8 @@ func NewServer(config util.Config, store db.DatabaseRepo) (*Server, error) {
 }
 
 func (server *Server) setupRouter() {
-	router := gin.Default()
+	router := gin.New()
+	router.Use(preparationAccessLogger(), preparationRecovery())
 
 	/*if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
 		v.RegisterValidation("currency", validCurrency)
@@ -165,6 +168,10 @@ func (server *Server) setupRouter() {
 	authRoutes.GET("/mesecni", server.listPiMM)
 	authRoutes.GET("/mesecni/priprema/komisije", server.getPiMMPreparationCommissions)
 	authRoutes.GET("/mesecni/priprema", server.getPiMMPreparation)
+	authRoutes.GET(preparationLockPath, server.getPiMMPreparationLock)
+	authRoutes.POST(preparationLockPath, server.acquirePiMMPreparationLock)
+	authRoutes.PUT(preparationLockPath+"/heartbeat", server.heartbeatPiMMPreparationLock)
+	authRoutes.POST(preparationLockPath+"/release", server.releasePiMMPreparationLock)
 	authRoutes.GET("/mesecnip", server.listPiMMByPage)
 	authRoutes.GET("/mesecnit4", server.listPiMMT4)
 	authRoutes.GET("/mesecnit4p", server.listPiMMT4ByPage)
@@ -208,12 +215,19 @@ func (server *Server) setupRouter() {
 	authRoutes.GET("/dogadjaji/:id/slike", server.getObavSlike)
 	authRoutes.GET("/getangazovaniukovaoci/:id", server.getAngazovaniRukovaoci)
 
-	server.router = router
+	server.router = protectPreparationLockRequests(router)
 }
 
 // Start runs the HTTP server on a specific address.
 func (server *Server) Start(address string) error {
-	return server.router.Run(address)
+	if address == "" {
+		port := os.Getenv("PORT")
+		if port == "" {
+			port = "8080"
+		}
+		address = ":" + port
+	}
+	return http.ListenAndServe(address, server.router)
 }
 
 func errorResponse(err error) gin.H {
