@@ -60,6 +60,14 @@ RELEASE_LOCK(P_PERIOD IN DATE, P_ID_USER IN INTEGER,
 
 ACQUIRE, HEARTBEAT i CHECK ponovo razrešavaju profil i komisiju. CHECK koristi `FOR UPDATE WAIT 5` i proverava vlasnika, profil, token i istek. RELEASE briše samo odgovarajući period, korisnika i token. Idempotentan je i radi nakon opoziva poslovnih prava. Go pozivalac upravlja transakcijom. Acquire, heartbeat i release koriste kratke transakcije. Proveriti instalirani DDL, potpise i grantove pre implementacije.
 
+### Otkazivanje acquire poziva
+
+Context timeout pokreće otkazivanje, ali ne garantuje trenutni prekid Oracle operacije. Na testnoj bazi originalni repository poziv trajao je 6,0063261 s uz rok od 1 s. Dijagnostička sonda je za rokove od 1, 2 i 3 s izmerila približno 3,007 s, 6,009 s i 6 s. Kašnjenje je potvrđeno unutar `ExecContext` pri čekanju na zaključani red. Uzorkovanje Oracle sesije ne otkriva tačan uzrok odloženog mrežnog prekida. Ograničenje se privremeno prihvata zbog potvrđenog oporavka konekcije, naknadnog acquire/release ciklusa i odsustva zaostalih slogova.
+
+Originalni Oracle integracioni test koristi context timeout od 1 s. Cilj je ukupni odziv do 4 s, a prekoračenje cilja se evidentira kao upozorenje. Odziv preko 10 s je neuspeh testa. Watchdog na 12 s oslobađa blokirajuću transakciju. Testni proces pokretati sa `-timeout=60s`. Deset sekundi je privremeni kriterijum prihvatljivosti integracionog testa, a ne garantovani maksimalni odziv produkcione aplikacije. Pre produkcije obavezno ponovo proceniti odziv i oporavak pri konkurentnim zahtevima.
+
+Budući HTTP sloj vraća uspešan acquire samo posle potvrđenog commit-a. Ne uvoditi automatsko ponavljanje acquire zahteva, uključujući slučaj nepoznatog ishoda. Frontend sprečava višestruko slanje zahteva za početak izmena, prikazuje stanje čekanja i daje odgovarajuću poruku pri neuspehu. Pre produkcije razmotriti HTTP timeout i oporavak nakon neuspešnog zahteva, uključujući proveru stanja zaključavanja. [Rezultati dijagnostike](MONTHLY_REPORT_PROGRESS.md#914b16d--odluka-posle-oracle-dijagnostike)
+
 ### Transakcije, konkurentnost i istorija
 
 Validirati zahtev i razrešiti aktuelna prava. U jednoj `sql.Tx` pozvati `CHECK_LOCK` sa serverskim `ID_USER`, zaključati poslovne redove doslednim redosledom, proveriti period, tačku, ključeve, dozvoljena polja i originalne vrednosti. Proveru originala raditi pod fizičkim zaključavanjem za relevantna polja. Promena nepovezanog komisijskog polja sama po sebi nije konflikt. Različite komisije mogu kratko čekati na isti fizički red, a ciljane izmene čuvaju tuđe kolone. Forms radi mimo aplikativnog lock-a, pa je ova optimistička provera obavezna i ne sprečava kasnije Forms upise. Proveriti CLOB poređenje, NULL/razmak, semantiku `DATIZM` i validaciju istorijski praznog `TEKST`.

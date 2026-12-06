@@ -276,3 +276,19 @@ Sva tri Oracle integraciona testa sa ispravljenim WHERE uslovom su PASS i potvr�
 Vremena u tabeli su pojedinačna repository merenja. Prethodna merenja sa starim T3 predikatom ostaju istorijska.
 
 Sledeća faza je **91.4 – backend zaključavanje mesečne pripreme**. Pre upisa i dalje treba razjasniti kako razlikovati stvarno unetu komisijsku korekciju od efektivne vrednosti izvedene iz originala. Ostala ranije evidentirana otvorena pitanja zadržavaju status.
+
+## 91.4.B.1.6.D – Odluka posle Oracle dijagnostike
+
+Na poslovnom računaru za EMSDB19CTEST (TED) standardni Go testovi, build i vet su prošli. Originalni test `TestPiMMPreparationLockContextCancellationIntegration` iz commita `c1f8b44` vratio je `service_unavailable` posle 6,0063261 s uz istek context-a od 1 s i bez čekanja na pool. Pao je na tadašnjem kriterijumu od 4 s. Dijagnostički test iz commita `62b69f3` je prošao.
+
+| Context timeout | Ukupno vreme dijagnostičke sonde |
+| --- | ---: |
+| 1 s | približno 3,007 s |
+| 2 s | približno 6,009 s |
+| 3 s | približno 6 s |
+
+`V$SESSION` je potvrdio da sesija B čeka necommitovanu transakciju sesije A na događaju `enq: TX - row lock contention` i ostaje blokirana nakon isteka context-a. Kašnjenje nastaje u `ExecContext`. Eksplicitni rollback nije glavni uzrok, a pool čekanje je nula. Potvrđeni su zamenska fizička konekcija, prvi uspešan SQL upit i redovan acquire/release posle otkazivanja. Završna SQL kontrola potvrdila je odsustvo zaostalih slogova. Dijagnostika ne identifikuje pojedinačne Oracle mrežne razmene ni tačan uzrok odloženog prekida. Fiksnih dodatnih pet sekundi nije potvrđeno.
+
+Privremeno se prihvata odloženo otkazivanje zbog potvrđenog oporavka i čišćenja u testiranim scenarijima. Originalni test zadržava rok od 1 s, upozorava preko 4 s i pada preko 10 s. Watchdog je 12 s, a krajnji rok procesa 60 s. Funkcionalne provere i provere čišćenja ostaju obavezne. Prag od 10 s važi privremeno za integracioni test. Produkcioni odziv i oporavak, uključujući HTTP rokove i ponašanje frontenda, obavezno ponovo proceniti pre produkcije. [Usvojena specifikacija](MONTHLY_REPORT_SPECIFICATION.md#otkazivanje-acquire-poziva)
+
+**91.4.B ostaje otvorena do uspešnog ponovnog izvršavanja korigovanog originalnog Oracle testa na poslovnom računaru.** Faza 91.4.C još nije započeta.

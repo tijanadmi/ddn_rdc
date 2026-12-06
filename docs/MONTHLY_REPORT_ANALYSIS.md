@@ -45,3 +45,11 @@ Forms radi u kontekstu nasleđenog poslovnog korisnika i aktivne komisije. Web �
 Forms nastavlja da radi mimo aplikativnog lock-a. Zato web pri čuvanju u istoj transakciji proverava lock, fizički zaključava poslovne redove, proverava originalne vrednosti polja koja menja i upisuje podatke i istoriju. Izmena nepovezanog komisijskog polja sama po sebi nije konflikt. Provera originala štiti od prepisivanja ranije Forms izmene. Kasniji Forms upisi i dalje slede postojeća Forms pravila.
 
 `PGI.PI_DD_HIST` i `PGI.PI_DDD_HIST` čuvaju po jedan zapis za stvarno promenjeno polje, stare i nove vrednosti, obavezni `ID_USER`, poslovni `ID_KOR` i `ID_S_KOM`, vreme, izvor i zajednički `ID_OPERACIJE` za batch. Forms izmene nisu obuhvaćene ovim web mehanizmom. Obuhvat čitanja istorije ostaje otvoren. Testovi paketa su evidentirani u napretku, a Go transakcija i stvarni DDL/grantovi predmet su integracione provere.
+
+### Otkazivanje Oracle acquire poziva
+
+Na EMSDB19CTEST pod nalogom TED, originalni repository test sa rokom context-a od 1 s vratio je `service_unavailable` posle 6,0063261 s. Dijagnostička sonda je sa rokovima od 1, 2 i 3 s završila za približno 3,007 s, 6,009 s i 6 s. `V$SESSION` je potvrdio da konkurentna sesija čeka necommitovanu transakciju uz `enq: TX - row lock contention` i ostaje blokirana posle isteka context-a. Kašnjenje je u `ExecContext`. Eksplicitni rollback i čekanje na pool nisu glavni uzrok. Potvrđeni su zamenska fizička konekcija, prvi uspešan SQL upit, naknadni acquire/release i odsustvo zaostalih slogova.
+
+Sonda koristi zasebnu testnu putanju sa dodatnim upitom za identitet sesije i završava rollbackom. Uzorkovanje `V$SESSION` pokazuje stanje Oracle sesije u trenucima uzorkovanja. Ne utvrđuje pojedinačne BREAK/RESET mrežne razmene ni tačan uzrok odloženog prekida. Hipoteza o fiksnih dodatnih pet sekundi nije potvrđena. Instalirani `ACQUIRE_LOCK` ne poziva `CHECK_LOCK` i nema eksplicitno čekanje od pet sekundi.
+
+Odloženo otkazivanje se privremeno prihvata jer je u testiranim scenarijima potvrđen oporavak konekcije i čišćenje zaključavanja. Pre produkcije obavezno ponovo proceniti odziv i oporavak pri konkurentnom pristupu i uskladiti ih sa HTTP rokovima. [Kriterijumi testa i smernice za HTTP i frontend](MONTHLY_REPORT_SPECIFICATION.md#otkazivanje-acquire-poziva)
