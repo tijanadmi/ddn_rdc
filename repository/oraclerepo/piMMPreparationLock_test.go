@@ -239,11 +239,86 @@ func TestPreparationLockErrors(t *testing.T) {
 	require.True(t, unavailable.Temporary)
 }
 
+const preparationLockTestHost = "emsdb19ctest"
+
+func verifyPreparationLockTestTarget(ctx context.Context, db *sql.DB, target string) error {
+	if !strings.EqualFold(target, preparationLockTestHost) {
+		return errors.New("TIS_ORACLE_TEST_LOCK_TARGET must identify EMSDB19CTEST")
+	}
+
+	var actual [6]string
+	err := db.QueryRowContext(ctx, `SELECT
+		SYS_CONTEXT('USERENV','DB_NAME'),
+		SYS_CONTEXT('USERENV','DB_UNIQUE_NAME'),
+		SYS_CONTEXT('USERENV','CON_NAME'),
+		SYS_CONTEXT('USERENV','SERVICE_NAME'),
+		SYS_CONTEXT('USERENV','SERVER_HOST'),
+		SYS_CONTEXT('USERENV','SESSION_USER')
+		FROM DUAL`).Scan(&actual[0], &actual[1], &actual[2], &actual[3], &actual[4], &actual[5])
+	if err != nil {
+		return errors.New("Oracle safety preflight failed")
+	}
+
+	expected := [...]struct{ name, value string }{
+		{"DB_NAME", "EMSDB"},
+		{"DB_UNIQUE_NAME", "emscdb"},
+		{"CON_NAME", "EMSDB"},
+		{"SERVICE_NAME", "emsdb.ems.local"},
+		{"SERVER_HOST", target},
+		{"SESSION_USER", "TED"},
+	}
+	for i, field := range expected {
+		if !strings.EqualFold(actual[i], field.value) {
+			return fmt.Errorf("unexpected Oracle %s; refusing mutation", field.name)
+		}
+	}
+	return nil
+}
+
+func TestPreparationLockTestTarget(t *testing.T) {
+	fields := []string{"DB_NAME", "DB_UNIQUE_NAME", "CON_NAME", "SERVICE_NAME", "SERVER_HOST", "SESSION_USER"}
+	valid := []driver.Value{"emsdb", "EMSCDB", "EMSDB", "EMSDB.EMS.LOCAL", "emsdb19ctest", "ted"}
+	for _, field := range append([]string{"valid"}, fields...) {
+		t.Run(field, func(t *testing.T) {
+			values := append([]driver.Value(nil), valid...)
+			for i, name := range fields {
+				if name == field {
+					values[i] = "unexpected"
+				}
+			}
+			db := sql.OpenDB(authQuery(func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+				for _, name := range fields {
+					require.Contains(t, query, "SYS_CONTEXT('USERENV','"+name+"')")
+				}
+				return &authRows{columns: fields, values: [][]driver.Value{values}}, nil
+			}))
+			defer db.Close()
+			err := verifyPreparationLockTestTarget(context.Background(), db, "EMSDB19CTEST")
+			if field == "valid" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "Oracle "+field+";")
+			}
+		})
+	}
+
+	t.Run("invalid configured target", func(t *testing.T) {
+		require.ErrorContains(t, verifyPreparationLockTestTarget(context.Background(), nil, "other-host"), "TIS_ORACLE_TEST_LOCK_TARGET")
+	})
+	t.Run("query failure", func(t *testing.T) {
+		db := sql.OpenDB(authQuery(func(string, []driver.NamedValue) (driver.Rows, error) {
+			return nil, errors.New("query failed")
+		}))
+		defer db.Close()
+		require.EqualError(t, verifyPreparationLockTestTarget(context.Background(), db, "emsdb19ctest"), "Oracle safety preflight failed")
+	})
+}
+
 func TestPiMMPreparationLockIntegration(t *testing.T) {
 	if os.Getenv("TIS_ORACLE_TEST") != "1" || os.Getenv("TIS_ORACLE_TEST_LOCK") != "1" {
 		t.Skip("requires explicit Oracle and lock integration opt-in")
 	}
-	require.Equal(t, "EMSDB19CTEST", os.Getenv("TIS_ORACLE_TEST_LOCK_TARGET"))
+
 	periodTime, err := time.Parse("2006-01", os.Getenv("TIS_ORACLE_TEST_LOCK_PERIOD"))
 	require.NoError(t, err, "set a dedicated test month (YYYY-MM)")
 	period := models.PreparationLockPeriod{Year: periodTime.Year(), Month: int(periodTime.Month())}
@@ -256,9 +331,8 @@ func TestPiMMPreparationLockIntegration(t *testing.T) {
 	defer cancel()
 	repo, ok := testRepo.(*OracleDBRepo)
 	require.True(t, ok)
-	var database, sessionUser string
-	require.True(t, repo.DB.QueryRowContext(ctx, `SELECT SYS_CONTEXT('USERENV','DB_UNIQUE_NAME'), SYS_CONTEXT('USERENV','SESSION_USER') FROM DUAL`).Scan(&database, &sessionUser) == nil, "Oracle safety preflight failed")
-	require.True(t, strings.EqualFold(database, "EMSDB19CTEST") && sessionUser == "TED", "unexpected Oracle identity; refusing mutation")
+
+	require.NoError(t, verifyPreparationLockTestTarget(ctx, repo.DB, os.Getenv("TIS_ORACLE_TEST_LOCK_TARGET")))
 	profile, err := repo.GetPGIMonthlyAuthorization(ctx, id)
 	require.True(t, err == nil && profile != nil, "test user needs an authorized profile")
 	var existing int
