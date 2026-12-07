@@ -560,3 +560,15 @@ Kontrolisanim čišćenjem uklonjena su **53 testna sloga**. Uklonjeno je 12 iz 
 Pre produkcije ostaju ponovna procena odloženog Oracle otkazivanja i HTTP oporavka i provera zaštite poverljivih podataka u logovima eventualnog reverse proxy-ja. Oracle Forms i dalje radi izvan web mehanizma zaključavanja, pa je optimistička kontrola originalnih vrednosti obavezna. Ranije evidentirana ograničenja integracionih scenarija ostaju na snazi. [Specifikacija](MONTHLY_REPORT_SPECIFICATION.md)
 
 Sledeća faza je **91.7 – Implementacija editovanja React forme**. Implementacija nije započeta.
+
+### 91.7.A — Odobren plan React editovanja
+
+Odobreni su namenski PGI transport za mutation zahteve bez replay-a, jedan aktivan draft za izabranu tačku i potvrda „сачувај / одбаци / остани“ pri promeni tačke. Lock se zadržava za isti period. Token se koristi u izvornom obliku koji vraća backend, u memoriji taba. Token i poslovne vrednosti ne evidentiraju se u aplikativnim logovima, storage-u ili TanStack mutation cache-u. Standardni browser Network panel može prikazati HTTP zahteve.
+
+Odluka o prelasku PGI aplikacije na data router odložena je do 91.7.E. Izmene routinga, zajedničkog layout-a i odjave zahtevaju zasebnu analizu i odobrenje. Prikaz istorije pripada 91.8. Odobreni su testovi čistih funkcija bez novih zavisnosti, kontrolisani HTTP scenariji i manuelne provere na poslovnom računaru. Razrada i redosled B–F nalaze se u `tis_frontend/docs/MONTHLY_PREPARATION_EDITING_PLAN.md`.
+
+### 91.7.B — API servisi i model editovanja
+
+**Implementirano, izvršavanje testova još nije verifikovano.** Dodati su PGI lock/SAVE/LOV servisi, read-only query hookovi, matrica prava i validacija, sirovi draft i atomski batch sa granicom od 20 MiB UTF-8 JSON-a. Pripremljeni su izolovani Node testovi pravila, draft-a i transporta. Postojeći Go ugovori i Oracle objekti koriste se bez izmena.
+
+Izvršeni su statički pregled i git diff --check. Zbog privremenog ograničenja na kućnom računaru nisu pokretani Go test/build/vet, npm test/build/install, Node testovi, razvojni serveri, Oracle skripte i integracioni testovi. Za početak 91.7.C predviđena je provera Node testova i PGI build-a na poslovnom računaru i zasebno odobrenje za lease lifecycle. 91.7.C nije započeta.
