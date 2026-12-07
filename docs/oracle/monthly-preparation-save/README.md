@@ -85,9 +85,9 @@ Pokrenuti akciju `CLEANUP` pod PGI sa istim periodom i run ID-jem, sedam fizičk
 
 Skripta proverava i zaključava samo namenske redove pre brisanja. Proverava istoriju po ključevima roditelja, WEB/U metapodacima, dozvoljenom profilu autora i izričito odobrenoj listi operacija iz manifesta. Ako odgovor save operacije nedostaje, prvo pronaći UUID read-only proverom istorije po manifest ključevima i proveriti autora, komisiju, vreme i izvršeni scenario pre dodavanja na listu. Skripta zatim briše istoriju, stavke i zaglavlja u jednoj transakciji. Neočekivani zapis ili nepotpun inventar izaziva rollback. Završne provere zahtevaju nula redova za period u poslovnim tabelama, istoriji grupa i lock tabeli i nula istorijskih redova za prikupljene fizičke ID. Sačuvati COMMITTED|CLEANUP i proveriti rezultate ponovo iz nezavisne sesije, koristeći fizičke ID iz manifesta za istoriju stavki. Ponovo deklarisati iste bindove, postaviti period i run ID, iz manifesta prepisati svih sedam različitih ID_PI_DD odvojenih zarezom i pokrenuti akciju `POSTCHECK`. Uspešna nezavisna provera ispisuje `CLEAN|0|0|0|0|0`.
 
-## Provere koje predstoje
+## Ograničenja verifikacije
 
-Kompajliranje i izvršavanje skripti na EMSDB19CTEST, rezultat T4_MRC_ZA_DAN posle kreiranja i puna provera view-ova na pripremljenim podacima čekaju odobrenje i proveru na poslovnom računaru. Ne menjati šifarnike, grantove ni view-ove radi testa. Neaktivna vrsta događaja, prava komisije koja menja samo sopstveni izbor i nepoznat ishod commit-a ostaju izolovani scenariji. U B.4.3 i B.4.4 koriste se stvarni save, istorija, optimistički konflikt i batch rollback.
+Izvršavanje skripti na EMSDB19CTEST, rezultat T4_MRC_ZA_DAN posle kreiranja i provere view-ova potvrđeni su na poslovnom računaru. Ne menjati šifarnike, grantove ni view-ove radi testa. Neaktivna vrsta događaja, prava komisije koja menja samo sopstveni izbor i nepoznat ishod commit-a ostaju izolovani scenariji. U B.4.3 i B.4.4 koriste se stvarni save, istorija, optimistički konflikt i batch rollback.
 
 ## Repository test 91.5.B.4.3
 
@@ -197,3 +197,20 @@ Za svaki mesec otvoriti novu namensku PGI sesiju. Napraviti privremenu lokalnu k
 - Oba POSTCHECK prolaza i nezavisni AFTER pod PGI i TED potvrđuju nula osnovnih, istorijskih i lock slogova u predviđenom obuhvatu, uključujući sva 14 fizička ID-ja i 13 UUID-jeva.
 - Sačuvani su izlazi i potvrđeni Go unit testovi, build, vet i git diff --check. Evidentirana ranija pretprodukcijska pitanja ostaju otvorena prema postojećoj specifikaciji.
 - Vlasnik faze potvrđuje rezultate i dokumentuje zatvaranje 91.5.B.4.5 i 91.5. Početak 91.7 zahteva tu potvrdu.
+
+### 5. Potvrđeni rezultati i zatvaranje
+
+`TestPiMMPreparationSaveIntegration` je prošao za 4,51 s na commitu `19bdca7843b753a8ea374778ca099d6c4360e48b`, a `TestPiMMPreparationSaveHTTPIntegration` za 2,46 s na commitu `3ab3cedfc3058cd527d4f190acf690abc5ce76d7`. Oba testa i svi podtestovi završeni su izlaznim kodom 0. Go unit testovi, build, vet i git diff --check potvrđeni su na poslovnom računaru.
+
+Na poslovnom računaru na EMSDB19CTEST potvrđeni su BEFORE audit pod PGI i TED, dva odvojena CLEANUP izvršavanja pod PGI, oba POSTCHECK prolaza i nezavisni AFTER audit pod PGI i TED.
+
+| Period | Run ID | BEFORE (PI_DDD / PI_DD / PI_DDD_HIST / PI_DD_HIST / PI_MM_LOCK) | CLEANUP pod PGI | POSTCHECK pod PGI |
+| --- | --- | --- | --- | --- |
+| 2099-06 | `20261207141024` | `6 / 7 / 11 / 8 / 0` | `HISTORY\|11\|8`, `COMMITTED\|CLEANUP` | `HISTORY\|0\|0`, `CLEAN\|0\|0\|0\|0\|0` |
+| 2099-07 | `20261207144808` | `6 / 7 / 6 / 2 / 0` | `HISTORY\|6\|2`, `COMMITTED\|CLEANUP` | `HISTORY\|0\|0`, `CLEAN\|0\|0\|0\|0\|0` |
+
+BEFORE je potvrdio pune ključeve grupa, svih 14 fizičkih ID-jeva, oznake DATPRI, pripadnost istorije i svih osam junskih i pet julskih UUID-jeva. Obe sesije su vratile `AUDIT_PASS|BEFORE|PGI` odnosno `AUDIT_PASS|BEFORE|TED`.
+
+Kontrolisanim čišćenjem uklonjena su **53 testna sloga**. Uklonjeno je 12 iz PI_DDD, 14 iz PI_DD, 17 iz PI_DDD_HIST i 10 iz PI_DD_HIST. AFTER je u svakoj sesiji potvrdio `AUDIT|AFTER|2099-06|0|0|0|0|0` i `AUDIT|AFTER|2099-07|0|0|0|0|0`, uz `AUDIT_PASS|AFTER|PGI` i `AUDIT_PASS|AFTER|TED`. Potvrđeno je odsustvo osnovnih, istorijskih i lock slogova, uključujući svih 14 fizičkih ID-jeva i svih 13 operacionih UUID-jeva.
+
+**91.5.B.4.5 i kompletna faza 91.5 su završene.** Očišćeni periodi ostaju prazni. Za eventualnu novu integracionu proveru potreban je novi namenski fixture i novi run ID prema ovom postupku. Ranija pretprodukcijska pitanja i ograničenja ostaju evidentirana. Sledeća faza je **91.7 – Implementacija editovanja React forme**. [Projektni napredak](../../MONTHLY_REPORT_PROGRESS.md#formalno-zatvaranje-faze-915)

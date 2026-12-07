@@ -538,4 +538,25 @@ Julski fixture `2099-07`, run ID `20261207144808`, ima šest PI_DDD i sedam PI_D
 
 ### 91.5.B.4.5 — Kontrolisano čišćenje i završna verifikacija
 
-U [runbooku](oracle/monthly-preparation-save/README.md#915b45--kontrolisano-čišćenje-potvrđenih-fixture-a) pripremljeni su tačni parametri za oba potvrđena fixture-a, read-only inventar pre čišćenja, TOAD redosled za postojeći CLEANUP i POSTCHECK i nezavisna završna provera pod PGI i TED. Faza ostaje otvorena do izvršenja i potvrde rezultata na poslovnom računaru. Oracle DML nije izvršen lokalno. 91.7 čeka potvrđeno formalno zatvaranje 91.5.
+U [runbooku](oracle/monthly-preparation-save/README.md#915b45--kontrolisano-čišćenje-potvrđenih-fixture-a) sačuvani su postupak, manifesti i završni kriterijumi.
+
+Na poslovnom računaru na EMSDB19CTEST potvrđeni su BEFORE audit pod PGI i TED, dva odvojena CLEANUP izvršavanja pod PGI, oba POSTCHECK prolaza i nezavisni AFTER audit pod PGI i TED.
+
+| Period | Run ID | BEFORE (PI_DDD / PI_DD / PI_DDD_HIST / PI_DD_HIST / PI_MM_LOCK) | CLEANUP pod PGI | POSTCHECK pod PGI |
+| --- | --- | --- | --- | --- |
+| 2099-06 | `20261207141024` | `6 / 7 / 11 / 8 / 0` | `HISTORY\|11\|8`, `COMMITTED\|CLEANUP` | `HISTORY\|0\|0`, `CLEAN\|0\|0\|0\|0\|0` |
+| 2099-07 | `20261207144808` | `6 / 7 / 6 / 2 / 0` | `HISTORY\|6\|2`, `COMMITTED\|CLEANUP` | `HISTORY\|0\|0`, `CLEAN\|0\|0\|0\|0\|0` |
+
+BEFORE je potvrdio pune ključeve grupa, svih 14 fizičkih ID-jeva, oznake DATPRI, pripadnost istorije i svih osam junskih i pet julskih UUID-jeva. Obe sesije su vratile `AUDIT_PASS|BEFORE|PGI` odnosno `AUDIT_PASS|BEFORE|TED`.
+
+Kontrolisanim čišćenjem uklonjena su **53 testna sloga**. Uklonjeno je 12 iz PI_DDD, 14 iz PI_DD, 17 iz PI_DDD_HIST i 10 iz PI_DD_HIST. AFTER je u svakoj sesiji potvrdio `AUDIT|AFTER|2099-06|0|0|0|0|0` i `AUDIT|AFTER|2099-07|0|0|0|0|0`, uz `AUDIT_PASS|AFTER|PGI` i `AUDIT_PASS|AFTER|TED`. Potvrđeno je odsustvo osnovnih, istorijskih i lock slogova, uključujući svih 14 fizičkih ID-jeva i svih 13 operacionih UUID-jeva.
+
+### Formalno zatvaranje faze 91.5
+
+`TestPiMMPreparationSaveIntegration` je prošao za 4,51 s na commitu `19bdca7843b753a8ea374778ca099d6c4360e48b`, a `TestPiMMPreparationSaveHTTPIntegration` za 2,46 s na commitu `3ab3cedfc3058cd527d4f190acf690abc5ce76d7`. Oba testa i svi podtestovi završeni su izlaznim kodom 0. Go unit testovi, build, vet i git diff --check potvrđeni su na poslovnom računaru.
+
+**91.5.B.4.5 i 91.5 – Čuvanje izmena i istorija promena uspešno su završene u predviđenom obimu.**
+
+Pre produkcije ostaju ponovna procena odloženog Oracle otkazivanja i HTTP oporavka i provera zaštite poverljivih podataka u logovima eventualnog reverse proxy-ja. Oracle Forms i dalje radi izvan web mehanizma zaključavanja, pa je optimistička kontrola originalnih vrednosti obavezna. Ranije evidentirana ograničenja integracionih scenarija ostaju na snazi. [Specifikacija](MONTHLY_REPORT_SPECIFICATION.md)
+
+Sledeća faza je **91.7 – Implementacija editovanja React forme**. Implementacija nije započeta.
