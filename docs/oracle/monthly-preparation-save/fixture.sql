@@ -1,0 +1,340 @@
+DECLARE
+    action_name VARCHAR2(12) := :fixture_action;
+    month_start DATE;
+    month_end DATE;
+    stamp DATE;
+    item_count NUMBER;
+    group_count NUMBER;
+    n NUMBER;
+    text_value CLOB;
+    row_text CLOB;
+    mrc_label VARCHAR2(4000);
+    TYPE dates IS TABLE OF DATE INDEX BY PLS_INTEGER;
+    TYPE numbers IS TABLE OF NUMBER INDEX BY PLS_INTEGER;
+    TYPE operation_ids IS TABLE OF VARCHAR2(36) INDEX BY PLS_INTEGER;
+    TYPE history_rowids IS TABLE OF UROWID INDEX BY PLS_INTEGER;
+    report_date dates;
+    starts_at dates;
+    points numbers;
+    item_group numbers;
+    physical_id numbers;
+    event_type numbers;
+    detail_no numbers;
+    PROCEDURE demand(ok BOOLEAN, stage VARCHAR2) IS
+    BEGIN
+        IF ok IS NULL OR NOT ok THEN
+            RAISE_APPLICATION_ERROR(-20850, 'Fixture refused: ' || stage);
+        END IF;
+    END;
+    PROCEDURE identity(field VARCHAR2, expected VARCHAR2) IS
+    BEGIN
+        demand(UPPER(SYS_CONTEXT('USERENV', field)) = UPPER(expected), field);
+    END;
+    PROCEDURE no_locks IS
+    BEGIN
+        SELECT COUNT(*) INTO n FROM PGI.PI_MM_LOCK WHERE PERIOD = month_start;
+        demand(n = 0, 'reserved month contains a lock');
+    END;
+    PROCEDURE inventory IS
+    BEGIN
+        SELECT COUNT(*) INTO group_count FROM PGI.PI_DDD
+        WHERE DATIZV >= month_start AND DATIZV < month_end;
+        SELECT COUNT(*) INTO item_count FROM PGI.PI_DD
+        WHERE DATIZV >= month_start AND DATIZV < month_end;
+    END;
+    PROCEDURE resolve_owned IS
+    BEGIN
+        inventory;
+        demand(group_count = 6 AND item_count = 6, 'unexpected month inventory');
+        FOR i IN 1..6 LOOP
+            SELECT COUNT(*) INTO n FROM PGI.PI_DDD
+            WHERE DATIZV = report_date(i) AND ID_S_TIPD = points(i)
+              AND ID1 = 90+i AND DATPRI = stamp;
+            demand(n = 1, 'group ownership');
+        END LOOP;
+        FOR i IN 1..6 LOOP
+            SELECT COUNT(*), MIN(ID_PI_DD) INTO n, physical_id(i) FROM PGI.PI_DD
+            WHERE DATIZV = report_date(item_group(i)) AND ID_S_TIPD = points(item_group(i))
+              AND ID1 = 90+item_group(i) AND DATPRI = stamp AND VREPOC = starts_at(i)
+              AND (ID2 = detail_no(i) OR (ID2 IS NULL AND detail_no(i) IS NULL));
+            demand(n = 1, 'item ownership');
+        END LOOP;
+    END;
+    PROCEDURE view_counts IS
+        groups_found NUMBER;
+        items_found NUMBER;
+    BEGIN
+        FOR point IN 1..3 LOOP
+            SELECT COUNT(*), COUNT(DISTINCT ID1) INTO items_found, groups_found
+            FROM PGI.PI_MM_PRIP_V
+            WHERE DATIZV >= month_start AND DATIZV < month_end AND ID_S_TIPD = point
+              AND (point <> 3 OR VREZAV IS NOT NULL OR DATIZV >= month_end-1);
+            demand(groups_found = CASE WHEN point = 3 THEN 2 ELSE 1 END
+               AND items_found = CASE WHEN point = 2 THEN 1 ELSE 2 END, 'T1-T3 view counts');
+            DBMS_OUTPUT.PUT_LINE('VIEW|' || point || '|' || groups_found || '|' || items_found);
+        END LOOP;
+        SELECT COUNT(*) INTO n FROM PGI.PI_T4_MM_PRIP_V
+        WHERE DATIZV = report_date(6) AND ID_S_TIPD = 4 AND ID1 = 96 AND TRIM(MRC) IS NOT NULL;
+        demand(n = 1, 'T4 view / MRC');
+        DBMS_OUTPUT.PUT_LINE('VIEW|4|1|0');
+    END;
+    PROCEDURE histories(remove_rows BOOLEAN) IS
+        group_rows history_rowids;
+        item_rows history_rowids;
+        group_operations operation_ids;
+        item_operations operation_ids;
+    BEGIN
+        -- Inspect every history row before issuing any delete.
+        FOR i IN 1..6 LOOP
+            FOR h IN (
+                SELECT ROWID AS history_row, 1 AS group_row, ID_USER, ID_KOR, ID_S_KOM, IZVOR, TIP_AKCIJE, ID_OPERACIJE
+                FROM PGI.PI_DDD_HIST
+                WHERE DATIZV = report_date(i) AND ID_S_TIPD = points(i) AND ID1 = 90+i
+                UNION ALL
+                SELECT ROWID, 0, ID_USER, ID_KOR, ID_S_KOM, IZVOR, TIP_AKCIJE, ID_OPERACIJE
+                FROM PGI.PI_DD_HIST WHERE ID_PI_DD = physical_id(i)
+            ) LOOP
+                demand(remove_rows AND h.izvor = 'WEB' AND h.tip_akcije = 'U'
+                    AND REGEXP_LIKE(h.id_operacije, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')
+                    AND INSTR(',' || :fixture_operations || ',', ',' || h.id_operacije || ',') > 0
+                    AND ((h.id_user = 1 AND h.id_kor = 311 AND h.id_s_kom = 2)
+                      OR (h.id_user = 3 AND h.id_kor = 288 AND h.id_s_kom = 2)
+                      OR (h.id_user = 2 AND h.id_kor = 92 AND h.id_s_kom = 3)
+                      OR (h.id_user = 4 AND h.id_kor = 10 AND h.id_s_kom = 4)), 'unexpected history');
+                IF h.group_row = 1 THEN
+                    group_rows(group_rows.COUNT+1) := h.history_row;
+                    group_operations(group_rows.COUNT) := h.id_operacije;
+                ELSE
+                    item_rows(item_rows.COUNT+1) := h.history_row;
+                    item_operations(item_rows.COUNT) := h.id_operacije;
+                END IF;
+                DBMS_OUTPUT.PUT_LINE('OPERATION|' || h.id_operacije);
+            END LOOP;
+        END LOOP;
+        IF remove_rows THEN
+            FOR i IN 1..item_rows.COUNT LOOP
+                EXECUTE IMMEDIATE 'DELETE FROM PGI.PI_DD_HIST WHERE ROWID = :history_row AND ID_OPERACIJE = :operation_id'
+                    USING item_rows(i), item_operations(i);
+                demand(SQL%ROWCOUNT = 1, 'item history delete count');
+            END LOOP;
+            FOR i IN 1..group_rows.COUNT LOOP
+                EXECUTE IMMEDIATE 'DELETE FROM PGI.PI_DDD_HIST WHERE ROWID = :history_row AND ID_OPERACIJE = :operation_id'
+                    USING group_rows(i), group_operations(i);
+                demand(SQL%ROWCOUNT = 1, 'group history delete count');
+            END LOOP;
+        END IF;
+        FOR i IN 1..6 LOOP
+            SELECT COUNT(*) INTO n FROM PGI.PI_DD_HIST WHERE ID_PI_DD = physical_id(i);
+            demand(n = 0, 'remaining item history');
+        END LOOP;
+        SELECT COUNT(*) INTO n FROM PGI.PI_DDD_HIST
+        WHERE DATIZV >= month_start AND DATIZV < month_end;
+        demand(n = 0, 'remaining group history');
+        DBMS_OUTPUT.PUT_LINE('HISTORY|' || group_rows.COUNT || '|' || item_rows.COUNT);
+    END;
+BEGIN
+    identity('DB_NAME', 'EMSDB');
+    identity('DB_UNIQUE_NAME', 'emscdb');
+    identity('CON_NAME', 'EMSDB');
+    identity('SERVICE_NAME', 'emsdb.ems.local');
+    identity('SERVER_HOST', 'emsdb19ctest');
+    IF action_name IN ('CREATE', 'CLEANUP') THEN
+        identity('SESSION_USER', 'PGI');
+        demand(:fixture_approve = action_name || '_TEST_FIXTURE', 'explicit approval');
+    ELSIF action_name = 'PRECHECK' THEN
+        identity('SESSION_USER', 'PGI');
+    ELSE
+        demand(action_name IN ('VERIFY', 'RECOVER', 'POSTCHECK'), 'invalid action');
+        demand(UPPER(SYS_CONTEXT('USERENV', 'SESSION_USER')) IN ('TED', 'PGI'), 'SESSION_USER');
+    END IF;
+    demand(:fixture_period IN ('2099-06', '2099-07'), 'reserved period');
+    demand(REGEXP_LIKE(:fixture_run_id, '^[0-9]{14}$'), 'run identifier');
+    stamp := TO_DATE(:fixture_run_id, 'FXYYYYMMDDHH24MISS', 'NLS_DATE_LANGUAGE=English');
+    month_start := TO_DATE(:fixture_period || '-01', 'FXYYYY-MM-DD');
+    month_end := TRUNC(month_start+32, 'MM');
+    points(1) := 1; points(2) := 2; points(3) := 3;
+    points(4) := 3; points(5) := 3; points(6) := 4;
+    report_date(1) := month_start+4; report_date(2) := month_start+9;
+    report_date(3) := month_start+14; report_date(4) := month_end-1;
+    report_date(5) := month_start+19; report_date(6) := month_start+24;
+    FOR i IN 1..6 LOOP
+        report_date(i) := report_date(i) + (8*3600+12*60+i)/86400;
+        DBMS_OUTPUT.PUT_LINE('GROUP|' || i || '|' ||
+            TO_CHAR(report_date(i), 'YYYY-MM-DD"T"HH24:MI:SS') || '|' || points(i) || '|' || (90+i));
+        item_group(i) := GREATEST(1, i-1);
+        starts_at(i) := TRUNC(report_date(item_group(i))) + (5*3600+i*60)/86400;
+        detail_no(i) := CASE WHEN i = 2 THEN 2 ELSE NULL END;
+        event_type(i) := CASE points(item_group(i)) WHEN 1 THEN 47 WHEN 2 THEN 29 ELSE 51 END;
+    END LOOP;
+    DBMS_OUTPUT.PUT_LINE('RUN|' || :fixture_period || '|' || :fixture_run_id);
+    IF action_name <> 'RECOVER' THEN
+        no_locks;
+    END IF;
+    IF action_name = 'POSTCHECK' THEN
+        inventory;
+        demand(group_count = 0 AND item_count = 0, 'final inventory');
+        demand(REGEXP_LIKE(:fixture_item_ids, '^[0-9]{1,19}(,[0-9]{1,19}){5}$'), 'six manifest IDs required');
+        FOR i IN 1..6 LOOP
+            physical_id(i) := TO_NUMBER(REGEXP_SUBSTR(:fixture_item_ids, '[^,]+', 1, i));
+            FOR j IN 1..i-1 LOOP
+                demand(physical_id(i) <> physical_id(j), 'duplicate manifest ID');
+            END LOOP;
+        END LOOP;
+        histories(FALSE);
+        DBMS_OUTPUT.PUT_LINE('CLEAN|0|0|0|0|0');
+        RETURN;
+    END IF;
+    IF action_name IN ('PRECHECK', 'CREATE') THEN
+        inventory;
+        demand(group_count = 0 AND item_count = 0, 'reserved month is occupied');
+        SELECT COUNT(*) INTO n FROM PGI.PI_DDD_HIST
+        WHERE DATIZV >= month_start AND DATIZV < month_end;
+        demand(n = 0, 'existing group history');
+        SELECT COUNT(*) INTO n FROM PGI.S_VRPD WHERE UPPER(STATUS) = 'A'
+          AND ((ID_S_TIPD = 1 AND ID IN (47,10))
+            OR (ID_S_TIPD = 2 AND ID IN (29,2)) OR (ID_S_TIPD = 3 AND ID IN (51,24)));
+        demand(n = 6, 'event types changed');
+        SELECT COUNT(*) INTO n FROM TED.V_S_OB
+        WHERE OB_ID = 2723 AND TIPOB = 4 AND OB_SIF = 'MV1250';
+        demand(n = 1, 'object lookup changed');
+        SELECT COUNT(*) INTO n FROM TED.S_MRC WHERE ID = 6;
+        demand(n = 1, 'dispatch center lookup changed');
+        EXECUTE IMMEDIATE q'[SELECT COUNT(*) FROM PGI.S_TIPD
+            WHERE ID IN (1,2,3,4) AND UPPER(STATUS) = 'A']' INTO n;
+        demand(n = 4, 'report points changed');
+        demand(TRIM(TED.TD_NAZIVI.TD_DAJ_SIF('S_GRUZR','SKR','ID',1,'Q')) IS NOT NULL
+            AND TRIM(TED.TD_NAZIVI.TD_DAJ_SIF('S_UZROK','SKR','ID',31,'Q')) IS NOT NULL
+            AND TRIM(TED.TD_NAZIVI.TD_DAJ_SIF('S_GRRAZ','NAZIV','ID',1,'Q')) IS NOT NULL
+            AND TRIM(TED.TD_NAZIVI.TD_DAJ_SIF('S_RAZLOG','NAZIV','ID',5,'Q')) IS NOT NULL,
+            'cause or reason lookup changed');
+        EXECUTE IMMEDIATE 'SELECT PGI.T4_MRC_ZA_DAN(:report_date) FROM DUAL'
+            INTO mrc_label USING report_date(6);
+        demand(TRIM(mrc_label) IS NOT NULL, 'future T4 has no MRC');
+    ELSE
+        resolve_owned;
+    END IF;
+    IF action_name = 'CREATE' THEN
+        text_value := TO_CLOB('TEST_91_5_B4 ') ||
+            TO_CLOB(RPAD(UNISTR('\0410'), 1100, UNISTR('\0410'))) ||
+            TO_CLOB(RPAD(UNISTR('\0410'), 1100, UNISTR('\0410'))) ||
+            TO_CLOB(RPAD(UNISTR('\0416'), 1100, UNISTR('\0416'))) ||
+            TO_CLOB(RPAD(UNISTR('\0416'), 1100, UNISTR('\0416')));
+        FOR i IN 1..6 LOOP
+            IF i IN (1,2) THEN
+                row_text := NULL;
+            ELSIF i = 3 THEN
+                row_text := text_value;
+            ELSE
+                row_text := TO_CLOB('TEST_91_5_B4 group');
+            END IF;
+            EXECUTE IMMEDIATE q'[
+                INSERT INTO PGI.PI_DDD
+                    (DATIZV, ID_S_TIPD, ID1, DATPRI, DATIZM, TEKST, OPIST4,
+                     KOM1, KOM2, KOM3, KOM4, KOM5, KOM6, KOM7, KOM8)
+                VALUES (:report_date, :point, :id, :stamp, DATE '2000-01-01',
+                    :text_value,
+                    CASE WHEN :t4_slot = 6 THEN 'TEST_91_5_B4 T4' END,
+                    NULL, CASE WHEN :space_slot = 1 THEN ' ' END,
+                    CASE WHEN :zero_slot = 1 THEN '0' END,
+                    CASE WHEN :one_slot = 1 THEN '1' END, NULL, NULL, NULL, NULL)]'
+                USING report_date(i), points(i), 90+i, stamp, row_text, i, i, i, i;
+        END LOOP;
+        FOR i IN 1..6 LOOP
+            EXECUTE IMMEDIATE q'[
+                INSERT INTO PGI.PI_DD
+                    (DATIZV, ID_S_TIPD, ID1, ID2, ID_S_VRPD, VREPOC, VREZAV, TRAJ,
+                     OB_ID, ID_TIPOB, ID_S_MRC, ID1_S_GRUZR, ID1_S_UZROK, ID_S_GRRAZ, ID_S_RAZLOG,
+                     DATPRI, DATIZM, OPIS, ID_S_VRPD_ZAM, ID_S_VRPD_VNO, ID_S_VRPD_DV)
+                VALUES (:report_date, :point, :id, :detail, :event_type, :start_at,
+                    CASE WHEN :closed_slot < 5 THEN :end_at END,
+                    CASE WHEN :t3_slot = 4 THEN '00:01' WHEN :early_slot < 4 THEN '01:00' END,
+                    2723, 4, 6, CASE WHEN :cause_group_slot <> 3 THEN 1 END,
+                    CASE WHEN :cause_slot <> 3 THEN 31 END,
+                    CASE WHEN :reason_group_slot = 3 THEN 1 END, CASE WHEN :reason_slot = 3 THEN 5 END,
+                    :stamp, DATE '2000-01-01', 'TEST_91_5_B4 item',
+                    CASE WHEN :zam_slot = 2 THEN 10 END, CASE WHEN :vn_slot = 3 THEN 2 END,
+                    CASE WHEN :dv_slot = 4 THEN 24 END)
+                RETURNING ID_PI_DD INTO :physical_id]'
+                USING report_date(item_group(i)), points(item_group(i)), 90+item_group(i),
+                    detail_no(i), event_type(i), starts_at(i), i, starts_at(i)+1/24,
+                    i, i, i, i, i, i, stamp, i, i, i
+                RETURNING INTO physical_id(i);
+        END LOOP;
+        EXECUTE IMMEDIATE 'UPDATE PGI.PI_DDD SET TEKST = EMPTY_CLOB()
+            WHERE DATIZV = :report_date AND ID_S_TIPD = 1 AND ID1 = 91 AND DATPRI = :stamp'
+            USING report_date(1), stamp;
+        demand(SQL%ROWCOUNT = 1, 'EMPTY_CLOB setup');
+        resolve_owned;
+        histories(FALSE);
+        SELECT COUNT(*) INTO n FROM PGI.PI_DDD WHERE DATIZV = report_date(1)
+          AND ID_S_TIPD = 1 AND ID1 = 91 AND TEKST IS NOT NULL AND DBMS_LOB.GETLENGTH(TEKST) = 0;
+        demand(n = 1, 'EMPTY_CLOB missing');
+        SELECT COUNT(*) INTO n FROM PGI.PI_DDD WHERE DATIZV = report_date(2)
+          AND ID_S_TIPD = 2 AND ID1 = 92 AND TEKST IS NULL;
+        demand(n = 1, 'NULL CLOB missing');
+        SELECT COUNT(*) INTO n FROM PGI.PI_DDD WHERE DATIZV = report_date(3)
+          AND ID_S_TIPD = 3 AND ID1 = 93 AND DBMS_LOB.GETLENGTH(TEKST) > 4000;
+        demand(n = 1, 'large Unicode CLOB missing');
+    END IF;
+    IF action_name <> 'PRECHECK' THEN
+        FOR i IN 1..6 LOOP
+            DBMS_OUTPUT.PUT_LINE('ITEM|' || i || '|' || item_group(i) || '|' ||
+                TO_CHAR(physical_id(i),'TM9') || '|' || TO_CHAR(starts_at(i),'YYYY-MM-DD"T"HH24:MI:SS') ||
+                '|' || NVL(TO_CHAR(detail_no(i),'TM9'), 'NULL'));
+        END LOOP;
+    END IF;
+    IF action_name IN ('CREATE', 'VERIFY') THEN
+        view_counts;
+    END IF;
+    IF action_name = 'CLEANUP' THEN
+        demand(REGEXP_LIKE(:fixture_item_ids, '^[0-9]{1,19}(,[0-9]{1,19}){5}$'), 'six manifest IDs required');
+        FOR i IN 1..6 LOOP
+            demand(physical_id(i) = TO_NUMBER(REGEXP_SUBSTR(:fixture_item_ids, '[^,]+', 1, i)),
+                'item differs from manifest');
+        END LOOP;
+        IF :fixture_operations IS NOT NULL THEN
+            demand(REGEXP_LIKE(:fixture_operations,
+                '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(,[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})*$', 'c'),
+                'invalid manifest operation list');
+        END IF;
+        FOR i IN 1..6 LOOP
+            SELECT ID1 INTO n FROM PGI.PI_DDD
+            WHERE DATIZV = report_date(i) AND ID_S_TIPD = points(i) AND ID1 = 90+i
+              AND DATPRI = stamp FOR UPDATE NOWAIT;
+        END LOOP;
+        FOR i IN 1..6 LOOP
+            SELECT ID_PI_DD INTO n FROM PGI.PI_DD
+            WHERE ID_PI_DD = physical_id(i) AND DATPRI = stamp FOR UPDATE NOWAIT;
+        END LOOP;
+        no_locks;
+        histories(TRUE);
+        FOR i IN 1..6 LOOP
+            EXECUTE IMMEDIATE 'DELETE FROM PGI.PI_DD WHERE ID_PI_DD = :id AND DATPRI = :stamp'
+                USING physical_id(i), stamp;
+            demand(SQL%ROWCOUNT = 1, 'item delete count');
+        END LOOP;
+        FOR i IN 1..6 LOOP
+            EXECUTE IMMEDIATE 'DELETE FROM PGI.PI_DDD WHERE DATIZV = :report_date
+                AND ID_S_TIPD = :point AND ID1 = :id AND DATPRI = :stamp'
+                USING report_date(i), points(i), 90+i, stamp;
+            demand(SQL%ROWCOUNT = 1, 'group delete count');
+        END LOOP;
+        inventory;
+        demand(group_count = 0 AND item_count = 0, 'final inventory');
+    END IF;
+    IF action_name <> 'RECOVER' THEN
+        no_locks;
+    END IF;
+    IF action_name IN ('CREATE', 'CLEANUP') THEN
+        COMMIT;
+        DBMS_OUTPUT.PUT_LINE('COMMITTED|' || action_name);
+    ELSE
+        DBMS_OUTPUT.PUT_LINE('CHECKED|' || action_name);
+    END IF;
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        IF SQLCODE = -20850 THEN RAISE; END IF;
+        RAISE_APPLICATION_ERROR(-20851, 'Unexpected Oracle fixture failure, code ' || SQLCODE);
+END;
+/

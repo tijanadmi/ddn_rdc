@@ -443,3 +443,36 @@ Lokalno su prošli `go test ./cmd/api -count=1`, `go build ./...`, `go vet ./...
 Završni pregled potvrdio je da se opt-in format grešaka primenjuje samo na save i LOV, a save poziva repository najviše jednom sa identitetom iz verifikovanog JWT-a. Odgovor 200 sledi tek posle uspešnog repository rezultata. Save sada prihvata `application/json` bez charset parametra ili sa `charset=utf-8` bez obzira na velika i mala slova. Drugi ili prazan charset i neispravno zaglavlje odbijaju se pre repository poziva. Dodato je sedam regresionih podtestova. Usklađen je opis primene matrice na T1–T3 i posebnih pravila T4, uz postojeća komisijska prava.
 
 Nakon korekcije prošli su `go build ./...`, `go vet ./...` i `git diff --check`. Windows Application Control blokirao je pokretanje `cmd/api` testnog binarnog fajla u zasebnom i punom pokretanju, kao i `repository/oraclerepo` u punom pokretanju. `models`, `token` i `util` prošli su. Završna Go verifikacija i izvršavanje novih charset podtestova čekaju poslovni računar.
+
+### Završna Go verifikacija i zatvaranje 91.5.B.3
+
+Na poslovnom računaru uspešno su izvršene sve preostale provere za commit `b955c820d828583fb5dfe7ec8b4717580b97bef8`.
+
+| Provera | Rezultat |
+| --- | --- |
+| `go test ./cmd/api -count=1` | PASS, 0,436 s |
+| `go test ./repository/oraclerepo -count=1` | PASS, 0,228 s |
+| `go test ./... -count=1` | PASS za sve pakete koji sadrže testove |
+| `go build ./...` | PASS |
+| `go vet ./...` | PASS |
+| `git diff --check` | PASS, uz poznato LF/CRLF upozorenje za `go.mod` |
+
+Time su završene i provere koje je Windows Application Control blokirao na kućnom računaru. **91.5.B.3 je završena u predviđenom obimu HTTP i izolovanih Go provera.**
+
+Oracle integraciona verifikacija stvarnog čuvanja, istorije, konflikata i rollbacka pripada 91.5.B.4. Redosled je 91.5.B.4.1 analiza i plan, 91.5.B.4.2 priprema testnih podataka i zaštite, 91.5.B.4.3 repository Oracle testovi, 91.5.B.4.4 HTTP Oracle testovi i 91.5.B.4.5 čišćenje i završna verifikacija.
+
+### 91.5.B.4.1 — Završena analiza Oracle SAVE integracionog testiranja
+
+Usvojen je plan provera repository i HTTP sloja, sa zasebnim rezervisanim periodima, namenskim podacima i oporavkom posle prekida. Na testnoj bazi potvrđeni su dostupnost perioda, ključevi, trigeri, podaci šifarnika, četiri centralna PGI profila i granice postojećih TED privilegija. PGI priprema i čisti fixture, a TED koristi aplikativni repository i namenske Forms simulacije. KOM-only i neaktivne vrste događaja ostaju izolovane provere.
+
+### 91.5.B.4.2 — Pripremljene skripte i zaštite
+
+**Implementacija testne infrastrukture je završena. Faza 91.5.B.4.2 ostaje otvorena do verifikacije na poslovnom računaru.**
+
+Dodat je [runbook za Oracle fixture](oracle/monthly-preparation-save/README.md) sa SQL skriptama za read-only preflight, kreiranje, proveru, čišćenje i nezavisnu završnu proveru. Skripte fiksiraju svih šest parametara Oracle identiteta, primenjuju PGI/TED ograničenja i zahtevaju eksplicitno odobrenje za mutacije. Jun 2099 pripada repository testu, a jul 2099 HTTP testu. Po mesecu je predviđeno šest grupa sa šest stavki, sa zasebnim T1 EMPTY_CLOB, T2 NULL i velikim T3 Unicode CLOB sadržajem. Lokalne manifest evidencije čuvaju pune ključeve, fizičke ID, oznaku DATPRI i naknadne ID_OPERACIJE. Čišćenje staje ako postoji ijedan lock zapis za period ili ako vlasništvo i inventar nisu potvrđeni.
+
+Go pomoćne funkcije obezbeđuju opt-in, proveru identiteta sesije i profila i čitanje početnog manifesta. Postojeći repository lock test koristi istu proveru TED okruženja. Rezultati Go build-a i vet-a su PASS. U punom Go testu prošli su repository/oraclerepo, models, token i util, dok je Windows Application Control blokirao izvršavanje cmd/api i novog pomoćnog paketa. Ciljani TestPreparationLockTestTarget je prošao. Oracle skripte i integracioni testovi nisu izvršeni.
+
+Pre odobrenja DML-a na poslovnom računaru izvršiti read-only preflight, uključujući T4_MRC_ZA_DAN za oba rezervisana meseca. Prvo kreiranje i provere view-ova zahtevaju zasebno odobrenje. Repository i HTTP integracioni scenariji ostaju za 91.5.B.4.3 i 91.5.B.4.4.
+
+Završnim statičkim pregledom dodata je read-only transakcija za provere i poseban RECOVER za obnovu manifesta nezavisno od lock-a i view-ova. Cleanup zahteva šest fizičkih ID iz manifesta i eksplicitno odobrene UUID operacija; svaki drugi zapis zaustavlja čišćenje. Runbook opisuje izdvojeni DBA postupak za izgubljen token i istekao lock. Ponovljeni Go testovi potvrdili su pomoćni paket i TestPreparationLockTestTarget; Windows Application Control je pri toj proveri blokirao samo cmd/api. Oracle DML i Oracle izvršavanje skripti nisu obavljeni.

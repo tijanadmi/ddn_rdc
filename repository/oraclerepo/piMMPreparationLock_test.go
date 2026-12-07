@@ -16,6 +16,7 @@ import (
 	goOra "github.com/sijms/go-ora/v2"
 	"github.com/sijms/go-ora/v2/network"
 	"github.com/stretchr/testify/require"
+	"github.com/tijanadmi/ddn_rdc/internal/testsupport/preparationsave"
 	"github.com/tijanadmi/ddn_rdc/models"
 	"github.com/tijanadmi/ddn_rdc/repository"
 )
@@ -239,40 +240,8 @@ func TestPreparationLockErrors(t *testing.T) {
 	require.True(t, unavailable.Temporary)
 }
 
-const preparationLockTestHost = "emsdb19ctest"
-
 func verifyPreparationLockTestTarget(ctx context.Context, db *sql.DB, target string) error {
-	if !strings.EqualFold(target, preparationLockTestHost) {
-		return errors.New("TIS_ORACLE_TEST_LOCK_TARGET must identify EMSDB19CTEST")
-	}
-
-	var actual [6]string
-	err := db.QueryRowContext(ctx, `SELECT
-		SYS_CONTEXT('USERENV','DB_NAME'),
-		SYS_CONTEXT('USERENV','DB_UNIQUE_NAME'),
-		SYS_CONTEXT('USERENV','CON_NAME'),
-		SYS_CONTEXT('USERENV','SERVICE_NAME'),
-		SYS_CONTEXT('USERENV','SERVER_HOST'),
-		SYS_CONTEXT('USERENV','SESSION_USER')
-		FROM DUAL`).Scan(&actual[0], &actual[1], &actual[2], &actual[3], &actual[4], &actual[5])
-	if err != nil {
-		return errors.New("Oracle safety preflight failed")
-	}
-
-	expected := [...]struct{ name, value string }{
-		{"DB_NAME", "EMSDB"},
-		{"DB_UNIQUE_NAME", "emscdb"},
-		{"CON_NAME", "EMSDB"},
-		{"SERVICE_NAME", "emsdb.ems.local"},
-		{"SERVER_HOST", target},
-		{"SESSION_USER", "TED"},
-	}
-	for i, field := range expected {
-		if !strings.EqualFold(actual[i], field.value) {
-			return fmt.Errorf("unexpected Oracle %s; refusing mutation", field.name)
-		}
-	}
-	return nil
+	return preparationsave.VerifyTED(ctx, db, target)
 }
 
 func TestPreparationLockTestTarget(t *testing.T) {
