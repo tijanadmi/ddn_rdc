@@ -572,3 +572,9 @@ Odluka o prelasku PGI aplikacije na data router odložena je do 91.7.E. Izmene r
 **Implementirano, izvršavanje testova još nije verifikovano.** Dodati su PGI lock/SAVE/LOV servisi, read-only query hookovi, matrica prava i validacija, sirovi draft i atomski batch sa granicom od 20 MiB UTF-8 JSON-a. Pripremljeni su izolovani Node testovi pravila, draft-a i transporta. Postojeći Go ugovori i Oracle objekti koriste se bez izmena.
 
 Izvršeni su statički pregled i git diff --check. Zbog privremenog ograničenja na kućnom računaru nisu pokretani Go test/build/vet, npm test/build/install, Node testovi, razvojni serveri, Oracle skripte i integracioni testovi. Za početak 91.7.C predviđena je provera Node testova i PGI build-a na poslovnom računaru i zasebno odobrenje za lease lifecycle. 91.7.C nije započeta.
+
+### 91.7.C — Lease lifecycle i režimi editovanja
+
+Odobren je izuzetak za nastavak statičke implementacije pre verifikacije 91.7.B. Frontend 91.7.C je implementiran u postojećoj formi, sa statusom vlasnika, eksplicitnim acquire-om, svežim čitanjem pre editovanja, memorijskim tokenom, heartbeat-om na 30 sekundi i eksplicitnim release-om. Prelaz T1–T4 zadržava lease, dok promena meseca ili godine zahteva završetak prethodne sesije. Nepotvrđen i izgubljen lease blokiraju editovanje. SAVE dugme je onemogućeno do implementacije tog toka.
+
+91.7.B i 91.7.C ostaju neverifikovane izvršavanjem testova. Pripremljeni su izolovani lifecycle testovi bez novih zavisnosti, a lokalno su izvršeni samo statički pregled i git diff --check. Node, npm i Go testovi, build, vet, instalacije, serveri i Oracle provere nisu pokretani. Detalji i rizici su u `tis_frontend/docs/MONTHLY_PREPARATION_EDITING_PLAN.md`. 91.7.D nije započeta.
