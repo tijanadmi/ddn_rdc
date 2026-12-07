@@ -141,3 +141,59 @@ Write-Host "Log: $testLog"
 ```
 
 Uspešan test vraća kod 0, upisuje pet operacija sa ukupno osam istorijskih redova i potvrđuje odsustvo julskih lock-ova. Sačuvati `OPERATION|UUID` iz loga i nezavisno potvrditi nula slogova u PI_MM_LOCK za oba rezervisana perioda. Ako se ispiše `UNCERTAIN_OPERATION|UUID`, proveriti istoriju pre odobravanja čišćenja. Test je namenjen svežem julskom fixture-u. Potvrđene izmene i istorija ostaju u bazi do odobrenog čišćenja.
+
+## 91.5.B.4.5 — Kontrolisano čišćenje potvrđenih fixture-a
+
+### 1. Read-only inventar pre brisanja
+
+Zaustaviti procese repozitorijumskog i HTTP testa, zatvoriti njihove sesije i rezervisati termin bez drugih izmena fixture-a. Sačuvati postojeće logove i manifeste. U namenskoj PGI sesiji na EMSDB19CTEST otvoriti [audit-cleanup.sql](audit-cleanup.sql) u TOAD Script Runner-u (F5). Skripta koristi `SET SERVEROUTPUT ON SIZE UNLIMITED` i nema bind dijalog. Pokrenuti sa `audit_mode := 'BEFORE'`. Sačuvati kompletan DBMS_OUTPUT. Očekivano:
+
+```text
+AUDIT|BEFORE|2099-06|6|7|11|8|0
+AUDIT|BEFORE|2099-07|6|7|6|2|0
+AUDIT_PASS|BEFORE|PGI
+```
+
+Redosled brojeva je PI_DDD, PI_DD, PI_DDD_HIST, PI_DD_HIST, PI_MM_LOCK. Junski broj istorijskih redova izveden je iz potvrđenih testnih batch-eva. Provera ispisuje svih šest ključeva grupa i svih sedam fizičkih ID-jeva po periodu, proverava DATPRI i pripadnost stavki, zatim popisuje istoriju po ključevima i po UUID-jevima. Svaki od osam junskih i pet julskih UUID-jeva mora da se pojavi u tačno odgovarajućem fixture-u. Ako nedostaje očekivani marker, odstupa bilo koji red ili je prisutan lock, zaustaviti postupak pre CLEANUP-a. Ne pokretati integracione testove nad ovim fixture-ima.
+
+### 2. Dva odvojena CLEANUP izvršavanja pod PGI
+
+Za svaki mesec otvoriti novu namensku PGI sesiju. Napraviti privremenu lokalnu kopiju [fixture.sql](fixture.sql), iznad `DECLARE` dodati `SET SERVEROUTPUT ON SIZE UNLIMITED`, a prvih šest deklaracija zameniti odgovarajućim blokom ispod. Ostatak skripte i završni `/` ostaviti iz originala. Pokrenuti kroz TOAD Script Runner (F5), po jednu kopiju i jedan period. Skripta sama proverava šest parametara sesije, potvrđuje ključeve i UUID listu i upravlja commit-om ili rollback-om. Sačuvati izlaz junskog čišćenja sa `HISTORY|11|8` i `COMMITTED|CLEANUP` pre pokretanja julskog. Za jul očekivati `HISTORY|6|2` i `COMMITTED|CLEANUP`. Ako dođe do greške ili marker nedostaje, zaustaviti postupak i proveriti stanje čitanjem pre bilo kakvog ponavljanja.
+
+**Jun 2099**
+
+```sql
+    action_name CONSTANT VARCHAR2(12) := 'CLEANUP';
+    period_input CONSTANT VARCHAR2(7) := '2099-06';
+    run_id_input CONSTANT VARCHAR2(14) := '20261207141024';
+    approval_input CONSTANT VARCHAR2(40) := 'CLEANUP_TEST_FIXTURE';
+    item_ids_input CONSTANT VARCHAR2(139) := '1111001,1111002,1111003,1111004,1111005,1111006,1111007';
+    operations_input CONSTANT VARCHAR2(4000) :=
+        '3f8aa851-95b5-446c-b221-0ac21580e8f8,51579bcd-354f-4452-8747-2a4b0a273d46,484deb33-083c-4347-83b6-d4feba9796c5,a0c191f5-c116-4f9f-ac18-d0ce5696b0dc,ed274d67-05b0-48e8-b3d4-e0bd004738d0,db581eac-42c0-4ea2-9f21-7a519526ba22,e4ba4ff9-a170-40d1-b9dd-acec15c58c32,30dc1be9-7119-479c-b9c5-a085ea653069';
+```
+
+**Jul 2099**
+
+```sql
+    action_name CONSTANT VARCHAR2(12) := 'CLEANUP';
+    period_input CONSTANT VARCHAR2(7) := '2099-07';
+    run_id_input CONSTANT VARCHAR2(14) := '20261207144808';
+    approval_input CONSTANT VARCHAR2(40) := 'CLEANUP_TEST_FIXTURE';
+    item_ids_input CONSTANT VARCHAR2(139) := '1111008,1111009,1111010,1111011,1111012,1111013,1111014';
+    operations_input CONSTANT VARCHAR2(4000) :=
+        '7dcc4c29-4fd1-46f9-95a7-752d5f224033,5c6b8929-af2d-41ff-b74b-b49cbbdec52f,123a642d-25a3-4114-ba36-a246127689f6,dd8b0a43-eae1-4281-abfb-dc3ca90f5a70,7f05b259-fbc8-429d-a270-7fb843c09fc4';
+```
+
+### 3. POSTCHECK i nezavisna završna verifikacija
+
+1. Pod PGI ponoviti isti postupak sa svežim privremenim kopijama `fixture.sql`, jednom za jun i jednom za jul. Zadržati iste `period_input`, `run_id_input` i `item_ids_input`. Postaviti `action_name := 'POSTCHECK'`, `approval_input := NULL` i `operations_input := NULL`, uz nepromenjene tipove deklaracija. Očekivati `CLEAN|0|0|0|0|0` za oba meseca.
+2. U novoj PGI sesiji i nezavisnoj TED sesiji pokrenuti `audit-cleanup.sql` kroz F5 iz privremene kopije sa `audit_mode := 'AFTER'`. Provera čita oba perioda, svih 14 fizičkih ID-jeva i svih 13 UUID-jeva u obe istorijske tabele. U svakoj sesiji očekivati `AUDIT|AFTER|2099-06|0|0|0|0|0` i `AUDIT|AFTER|2099-07|0|0|0|0|0`, zatim `AUDIT_PASS|AFTER|PGI` odnosno `AUDIT_PASS|AFTER|TED`.
+3. Sačuvati BEFORE izlaz, dva CLEANUP izlaza, oba POSTCHECK izlaza i oba nezavisna AFTER izlaza. Ne pokretati testove čuvanja nakon čišćenja radi potvrde praznog inventara.
+
+### 4. Kriterijumi za formalno zatvaranje 91.5
+
+- Dokumentovani PASS za repository i HTTP integracione testove na poslovnom računaru, zajedno sa manifestima, logovima i odobrenim UUID-jevima.
+- Read-only BEFORE potvrđuje kompletne inventare i nula lock slogova. Oba ograničena CLEANUP izvršavanja imaju potvrđen commit.
+- Oba POSTCHECK prolaza i nezavisni AFTER pod PGI i TED potvrđuju nula osnovnih, istorijskih i lock slogova u predviđenom obuhvatu, uključujući sva 14 fizička ID-ja i 13 UUID-jeva.
+- Sačuvani su izlazi i potvrđeni Go unit testovi, build, vet i git diff --check. Evidentirana ranija pretprodukcijska pitanja ostaju otvorena prema postojećoj specifikaciji.
+- Vlasnik faze potvrđuje rezultate i dokumentuje zatvaranje 91.5.B.4.5 i 91.5. Početak 91.7 zahteva tu potvrdu.

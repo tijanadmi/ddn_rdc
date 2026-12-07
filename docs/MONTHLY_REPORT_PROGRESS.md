@@ -521,3 +521,21 @@ Junski fixture `2099-06`, run ID `20261207141024`, ostaje u bazi za kontrolisano
 Dodat je `TestPiMMPreparationSaveHTTPIntegration` za period `2099-07`, run ID `20261207144808`. PRECHECK je potvrđen na poslovnom računaru. Pre izvršavanja testa potrebno je pripremiti julski fixture prema runbooku. Test koristi stvarni Gin router, JWT middleware sa testnim ključem, autorizaciju, lock rute i Oracle repository. Pokriva LOV bez lock-a, autorizaciju, validaciju, SAVE T1–T4, no-op, zastareli batch, istoriju i očuvanje lock-a nakon čuvanja. Završna read-only SQL provera traži nula lock redova za jul. Potvrđene SAVE operacije ostaju u fixture-u za 91.5.B.4.5. Oracle izvršavanje testa čeka poslovni računar.
 
 Lokalno su prošli Go build, vet i git diff --check. U punom Go testu sa isključenim Oracle opt-in-om prošli su models, token i util. Windows Application Control blokirao je izvršavanje cmd/api, repository/oraclerepo i internal/testsupport/preparationsave u punom pokretanju. Naknadni ciljani go test ./cmd/api -count=1 je prošao. Oracle HTTP integracioni test nije izvršen.
+
+#### Formalno zatvaranje 91.5.B.4.4
+
+Na poslovnom računaru, nad commitom `3ab3cedfc3058cd527d4f190acf690abc5ce76d7`, prošli su svi Go unit testovi, build, vet i git diff --check. Julski PRECHECK, CREATE pod PGI i VERIFY pod TED su prošli. `TestPiMMPreparationSaveHTTPIntegration` i svi podtestovi završeni su rezultatom PASS za 2,46 s i izlaznim kodom 0. Nezavisni upit PI_MM_LOCK vratio je nula redova za oba meseca. U julu je potvrđeno dva PI_DD_HIST i šest PI_DDD_HIST redova. Log je `C:\temp\prep-save-http-jul-20261207-163247.log`.
+
+Julski fixture `2099-07`, run ID `20261207144808`, ima šest PI_DDD i sedam PI_DD redova, sa fizičkim ID `1111008,1111009,1111010,1111011,1111012,1111013,1111014`. Potvrđeni ID_OPERACIJE:
+
+- `7dcc4c29-4fd1-46f9-95a7-752d5f224033`
+- `5c6b8929-af2d-41ff-b74b-b49cbbdec52f`
+- `123a642d-25a3-4114-ba36-a246127689f6`
+- `dd8b0a43-eae1-4281-abfb-dc3ca90f5a70`
+- `7f05b259-fbc8-429d-a270-7fb843c09fc4`
+
+**91.5.B.4.4 je završena.**
+
+### 91.5.B.4.5 — Kontrolisano čišćenje i završna verifikacija
+
+U [runbooku](oracle/monthly-preparation-save/README.md#915b45--kontrolisano-čišćenje-potvrđenih-fixture-a) pripremljeni su tačni parametri za oba potvrđena fixture-a, read-only inventar pre čišćenja, TOAD redosled za postojeći CLEANUP i POSTCHECK i nezavisna završna provera pod PGI i TED. Faza ostaje otvorena do izvršenja i potvrde rezultata na poslovnom računaru. Oracle DML nije izvršen lokalno. 91.7 čeka potvrđeno formalno zatvaranje 91.5.
