@@ -70,6 +70,8 @@ type DatabaseRepo interface {
 	GetPoljaGE(ctx context.Context, arg models.ListPoljaLimitOffsetParams) ([]*models.PoljaLOV, error)
 	GetPoljeGEById(ctx context.Context, id int) (*models.PoljaLOV, error)
 
+	SavePiMMPreparation(ctx context.Context, idUser int64, batch models.PreparationSaveBatch) (models.PreparationSaveResult, error)
+	ListPiMMPreparationEventTypes(ctx context.Context, tipd int) ([]models.PreparationEventType, error)
 	GetPiMMPreparationLock(ctx context.Context, period models.PreparationLockPeriod, profile models.PGIMonthlyAuthorization) (models.PreparationLockStatus, error)
 	AcquirePiMMPreparationLock(ctx context.Context, period models.PreparationLockPeriod, profile models.PGIMonthlyAuthorization) (models.PreparationLockAcquisition, error)
 	HeartbeatPiMMPreparationLock(ctx context.Context, period models.PreparationLockPeriod, profile models.PGIMonthlyAuthorization, token string) (models.PreparationLockStatus, error)

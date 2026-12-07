@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"regexp"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tijanadmi/ddn_rdc/models"
 )
 
 func TestGetPiMMPreparation(t *testing.T) {
@@ -31,7 +33,7 @@ func TestGetPiMMPreparation(t *testing.T) {
 			nil, nil, nil, nil,
 			"9999999999999999997", "9999999999999999996", "9999999999999999995", "A", "R", "1", "PGI01", "2020-03-01T04:05:06", "2020-03-02T07:08:09",
 			"11", "12", "Trafo 12", "220/110", "13", "14", "15", "16", "17", "VR", "18", "19", "20", "21", "22", "23", "24", "25",
-			"G", "2020-03-03T10:11:12", "2020-03-04T13:14:15",
+			"G", "2020-03-03T10:11:12", "2020-03-04T13:14:15", "CONTENT",
 		}
 	}
 	first := detail("2020-03-01T12:34:56", "9999999999999999999", int64(0))
@@ -51,8 +53,8 @@ func TestGetPiMMPreparation(t *testing.T) {
 	badScan[12] = nil
 	t3 := detail("2020-03-01T00:00:00", "9999999999999999994", nil)
 	t3[1], t3[18] = int64(3), "1085:13"
-	clear(t3[55:])
-	t4 := []driver.Value{"2020-03-01T00:00:00", int64(4), "7", "Текст", nil, nil, nil, nil, nil, nil, nil, nil, "MRC", "Опис T4", "T", "2020-03-05T16:17:18", "2020-03-06T19:20:21"}
+	clear(t3[55:85])
+	t4 := []driver.Value{"2020-03-01T00:00:00", int64(4), "7", "Текст", nil, nil, nil, nil, nil, nil, nil, nil, "MRC", "Опис T4", "T", "2020-03-05T16:17:18", "2020-03-06T19:20:21", "CONTENT"}
 	injected := errors.New("injected database error")
 
 	for _, tc := range []struct {
@@ -246,6 +248,9 @@ func TestPiMMPreparationProjection(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			projection, _, found := strings.Cut(tc.query, "FROM PGI.")
 			require.True(t, found)
+			require.True(t, strings.HasSuffix(strings.TrimSpace(projection), piMMPreparationTextState))
+			projection = strings.TrimSpace(projection)
+			projection = strings.TrimSuffix(projection, piMMPreparationTextState)
 			columns := regexp.MustCompile(`v\.([A-Z0-9_]+)`).FindAllStringSubmatch(projection, -1)
 			require.Len(t, columns, tc.count)
 			names := make([]string, 0, len(columns))
@@ -274,7 +279,7 @@ func TestGetPiMMPreparationPeriod(t *testing.T) {
 			{Ordinal: 1, Value: "2020-12-01"}, {Ordinal: 2, Value: "2021-01-01"},
 			{Ordinal: 3, Value: int64(4)},
 		}, args)
-		return &authRows{columns: make([]string, 17)}, nil
+		return &authRows{columns: make([]string, 18)}, nil
 	}))
 	t.Cleanup(func() { _ = db.Close() })
 	_, err := (&OracleDBRepo{DB: db}).GetPiMMPreparation(context.Background(), 2020, 12, 4)
@@ -305,12 +310,13 @@ ORDER BY v.DATIZV, v.ID_S_TIPD, v.ID1, v.ID2, v.VREPOC, v.ID_PI_DD`)
 
 				// Mock the rows Oracle should return for the checked predicate.
 				// The closed item is from the first day, the open one from the last.
-				closed := make([]driver.Value, 85)
+				closed := make([]driver.Value, 86)
 				closed[0], closed[1], closed[2], closed[12], closed[17] =
 					period.start+"T00:00:00", int64(3), "1", "101", period.lastDay+"T06:00:00"
-				open := make([]driver.Value, 85)
+				open := make([]driver.Value, 86)
 				open[0], open[1], open[2], open[12] = period.lastDay+"T23:59:59", int64(3), "2", "102"
-				return &authRows{columns: make([]string, 85), values: [][]driver.Value{closed, open}}, nil
+				closed[85], open[85] = "NULL", "NULL"
+				return &authRows{columns: make([]string, 86), values: [][]driver.Value{closed, open}}, nil
 			}))
 			t.Cleanup(func() { _ = db.Close() })
 			got, err := (&OracleDBRepo{DB: db}).GetPiMMPreparation(context.Background(), period.year, period.month, 3)
@@ -374,4 +380,128 @@ func TestGetPiMMPreparationIntegration(t *testing.T) {
 		require.Equal(t, readInt("TIS_ORACLE_TEST_PREP_MAX_TEXT"), maxLength)
 	}
 	require.True(t, found, "expected text fragment was not read from Oracle")
+}
+
+func TestGetPiMMPreparationTextState(t *testing.T) {
+	longText := strings.Repeat("\u0416\u017e\U0001f33f", 900)
+	require.Greater(t, len(longText), 4000)
+	for _, tc := range []struct {
+		name           string
+		state, payload driver.Value
+		want           *string
+		wantErr        string
+	}{
+		{name: "null", state: "NULL"},
+		{name: "empty decoded as null", state: "EMPTY", want: saveString("")},
+		{name: "empty decoded as string", state: "EMPTY", payload: "", want: saveString("")},
+		{name: "content unicode", state: "CONTENT", payload: "\u0409\u017e", want: saveString("\u0409\u017e")},
+		{name: "content over 4000 bytes", state: "CONTENT", payload: longText, want: &longText},
+		{name: "content missing", state: "CONTENT", wantErr: "inconsistent monthly preparation TEKST state"},
+		{name: "content decoded empty", state: "CONTENT", payload: "", wantErr: "inconsistent monthly preparation TEKST state"},
+		{name: "content invalid UTF-8", state: "CONTENT", payload: string([]byte{0xff}), wantErr: "inconsistent monthly preparation TEKST state"},
+		{name: "null with empty payload", state: "NULL", payload: "", wantErr: "inconsistent monthly preparation TEKST state"},
+		{name: "empty with content", state: "EMPTY", payload: "unexpected", wantErr: "inconsistent monthly preparation TEKST state"},
+		{name: "unknown state", state: "unexpected", wantErr: "unknown monthly preparation TEKST state"},
+		{name: "null indicator", wantErr: "scan monthly preparation"},
+	} {
+		for point := 1; point <= 4; point++ {
+			t.Run(fmt.Sprintf("T%d/%s", point, tc.name), func(t *testing.T) {
+				row := preparationTextTestRow(point, tc.state, tc.payload)
+				db := sql.OpenDB(authQuery(func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+					require.Contains(t, query, piMMPreparationTextState)
+					require.NotContains(t, query, "DBMS_LOB.SUBSTR")
+					return &authRows{columns: make([]string, len(row)), values: [][]driver.Value{row}}, nil
+				}))
+				t.Cleanup(func() { _ = db.Close() })
+				repo := &OracleDBRepo{DB: db}
+				result, err := repo.GetPiMMPreparation(context.Background(), 2020, 3, point)
+				if tc.wantErr != "" {
+					require.ErrorContains(t, err, tc.wantErr)
+					require.Nil(t, result.Events)
+					return
+				}
+				require.NoError(t, err)
+				require.Len(t, result.Events, 1)
+				event := result.Events[0]
+				require.Equal(t, tc.want, event.Tekst)
+				require.Equal(t, "2020-03-07T12:34:56", event.Key.Datizv)
+				require.Equal(t, "9999999999999999998", event.Key.ID1)
+				require.Equal(t, saveString(" "), event.CommissionChoices[1])
+
+				wire, err := json.Marshal(event)
+				require.NoError(t, err)
+				var fields map[string]json.RawMessage
+				require.NoError(t, json.Unmarshal(wire, &fields))
+				require.NotEmpty(t, fields["tekst"])
+				require.NotContains(t, string(wire), "TEKST_STATE")
+				var originalText *string
+				require.NoError(t, json.Unmarshal(fields["tekst"], &originalText))
+				require.Equal(t, tc.want, originalText)
+				change := models.PreparationFieldChange{Field: models.PreparationSaveText, Original: originalText, New: saveString("new text")}
+				batch := models.PreparationSaveBatch{
+					Period: models.PreparationLockPeriod{Year: 2020, Month: 3},
+					Tipd:   point, LockToken: fixtureLockToken,
+					Events: []models.PreparationEventChanges{{Key: event.Key, Changes: []models.PreparationFieldChange{change}}},
+				}
+				if point != 4 {
+					require.Len(t, event.Items, 1)
+					item := event.Items[0]
+					require.Equal(t, "9999999999999999999", item.IDPiDD)
+					require.Equal(t, saveString("51"), item.Original.IDSVrpd)
+					require.Equal(t, saveString("12:30"), item.Original.Trajanje)
+					require.Nil(t, item.CommissionCorrections["2"].IDSVrpd)
+					require.Nil(t, item.CommissionCorrections["3"].Trajanje)
+					batch.Events[0].Items = []models.PreparationItemChanges{{IDPiDD: item.IDPiDD}}
+				}
+				require.NoError(t, validatePreparationSaveBatch(batch))
+				require.True(t, validPreparationSaveValue(change.Field, change.New, point))
+				require.False(t, validPreparationSaveValue(change.Field, saveString(""), point))
+			})
+		}
+	}
+}
+
+func preparationTextTestRow(point int, state, payload driver.Value) []driver.Value {
+	count := 86
+	if point == 4 {
+		count = 18
+	}
+	row := make([]driver.Value, count)
+	row[0], row[1], row[2], row[3], row[5], row[count-1] = "2020-03-07T12:34:56", int64(point), "9999999999999999998", payload, " ", state
+	if point != 4 {
+		row[12], row[18], row[33] = "9999999999999999999", "12:30", "51"
+	}
+	return row
+}
+
+func TestGetPiMMPreparationGroupTextStateConsistency(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		secondState, secondValue driver.Value
+		conflict                 bool
+	}{
+		{"same empty state via different encodings", "EMPTY", "", false},
+		{"null differs from empty despite nil payloads", "NULL", nil, true},
+		{"content differs from empty", "CONTENT", "text", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := preparationTextTestRow(1, "EMPTY", nil)
+			second := preparationTextTestRow(1, tc.secondState, tc.secondValue)
+			second[12] = "9999999999999999997"
+			db := sql.OpenDB(authQuery(func(string, []driver.NamedValue) (driver.Rows, error) {
+				return &authRows{columns: make([]string, len(first)), values: [][]driver.Value{first, second}}, nil
+			}))
+			t.Cleanup(func() { _ = db.Close() })
+			result, err := (&OracleDBRepo{DB: db}).GetPiMMPreparation(context.Background(), 2020, 3, 1)
+			if tc.conflict {
+				require.ErrorContains(t, err, "inconsistent monthly preparation group")
+				require.Nil(t, result.Events)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, 1, result.TotalGroups)
+				require.Equal(t, 2, result.TotalRows)
+				require.Equal(t, saveString(""), result.Events[0].Tekst)
+			}
+		})
+	}
 }

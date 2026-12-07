@@ -2,6 +2,7 @@ package oraclerepo
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/tijanadmi/ddn_rdc/models"
 	"github.com/tijanadmi/ddn_rdc/repository"
@@ -31,7 +32,15 @@ WHERE u.id = :1
 FETCH FIRST 2 ROWS ONLY`
 
 func (m *OracleDBRepo) GetPGIMonthlyAuthorization(ctx context.Context, idUser int64) (*models.PGIMonthlyAuthorization, error) {
-	rows, err := m.DB.QueryContext(ctx, pgiMonthlyAuthorizationQuery, idUser)
+	return queryPGIMonthlyAuthorization(ctx, m.DB, idUser)
+}
+
+type authorizationQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func queryPGIMonthlyAuthorization(ctx context.Context, db authorizationQueryer, idUser int64) (*models.PGIMonthlyAuthorization, error) {
+	rows, err := db.QueryContext(ctx, pgiMonthlyAuthorizationQuery, idUser)
 	if err != nil {
 		return nil, err
 	}

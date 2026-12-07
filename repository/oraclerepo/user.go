@@ -22,7 +22,7 @@ FROM ted.tis_users
 WHERE id = :1`
 
 // readUnique distinguishes an absent row, multiple rows, and query/scan errors.
-func readUnique(ctx context.Context, db *sql.DB, query string, value any, scan func(*sql.Rows) error) error {
+func readUnique(ctx context.Context, db authorizationQueryer, query string, value any, scan func(*sql.Rows) error) error {
 	rows, err := db.QueryContext(ctx, query, value)
 	if err != nil {
 		return err
@@ -44,9 +44,13 @@ func readUnique(ctx context.Context, db *sql.DB, query string, value any, scan f
 }
 
 func (m *OracleDBRepo) getAuthUser(ctx context.Context, query string, value any) (*models.AuthUser, error) {
+	return queryAuthUser(ctx, m.DB, query, value)
+}
+
+func queryAuthUser(ctx context.Context, db authorizationQueryer, query string, value any) (*models.AuthUser, error) {
 	var user models.AuthUser
 	var status string
-	err := readUnique(ctx, m.DB, query, value, func(rows *sql.Rows) error {
+	err := readUnique(ctx, db, query, value, func(rows *sql.Rows) error {
 		return ScanSafe(rows, &user.IDUser, &user.Username, &user.FullName, &status)
 	})
 	if err != nil {
@@ -56,7 +60,7 @@ func (m *OracleDBRepo) getAuthUser(ctx context.Context, query string, value any)
 		return nil, repository.ErrInactiveUser
 	}
 	user.FullName = strings.TrimSpace(user.FullName)
-	rows, err := m.DB.QueryContext(ctx, `
+	rows, err := db.QueryContext(ctx, `
 SELECT ru.id_role, r.code, r.name
 FROM ted.tis_role_user ru
 JOIN ted.tis_roles r ON r.id = ru.id_role

@@ -363,4 +363,46 @@ Nezavisna završna SQL kontrola `PGI.PI_MM_LOCK` za januar–maj 2099. vratila j
 
 Pre produkcije ostaje obavezna ponovna procena kašnjenja Oracle otkazivanja i provera logovanja poverljivih podataka na eventualnom reverse proxy sloju. Oracle Forms radi mimo web mehanizma zaključavanja, pa čuvanje izmena mora da uključi optimističku kontrolu originalnih vrednosti.
 
-Sledeća faza je **91.5 – čuvanje izmena i istorija promena**. Implementacija čeka usaglašavanje specifikacije.
+Sledeća faza je **91.5 – čuvanje izmena i istorija promena**. Specifikacija repository koraka usaglašena je u 91.5.B.1.
+
+## 91.5.B.1 – Potvrđeni Oracle podaci i pravila čuvanja
+
+Na testnoj bazi potvrđeni su ključevi `PI_DD.ID_PI_DD` (NUMBER(19,0)) i `PI_DDD(DATIZV, ID_S_TIPD, ID1)`, uz sekunde u DATIZV i bez fizičkog FK između stavke i grupe. Potvrđeni su sirovi podaci o korekcijama u instaliranim view-ovima i AL32UTF8 sa BYTE ograničenjima za VARCHAR2 polja. Potvrđeni su potrebni TED grantovi za čitanje, ciljani update, upis istorije i CHECK_LOCK. Istorijski ID dodeljuju postojeći insert triggeri. Poslovne tabele nemaju update trigere.
+
+Usaglašeni su matrica prava po komisiji i tački, nezavisni OPIS i TEKST, očuvanje istorijskih NULL i EMPTY_CLOB pri izmeni drugih polja, validacija aktivne vrste događaja, formati trajanja i čuvanje jednog atomskog batch-a. Originalne vrednosti za poređenje i istoriju potiču iz fizičkih polja. Forms radi mimo web zaključavanja, pa je optimistička kontrola obavezna.
+
+## 91.5.B.2 – Repository za čuvanje i istoriju
+
+Implementirani su modeli batch-a, tipizirane greške, transakcioni save i LOV aktivnih vrsta za T1–T3. Autorizacija, CHECK_LOCK, zaključavanje i provera poslovnih redova, ciljani update i istorija koriste istu transakciju. Redosled je mesečno zaključavanje, PI_DDD po punom ključu i PI_DD po numeričkom ID-ju. Poslovni redovi koriste `FOR UPDATE OF DATIZM WAIT 5`. Konflikt čekanja ili Oracle deadlock daje `lock_busy`. T3 proverava isti uslov vidljivosti kao postojeće čitanje. No-op zadržava postojeće vrednosti i istoriju, a neuspešan commit ne pokreće ponovni pokušaj.
+
+Save proverava NULL i EMPTY_CLOB u Oracle-u i koristi `DBMS_LOB.COMPARE` za neprazan sadržaj. Istorija čuva NULL, `EMPTY_CLOB()` ili CLOB bind, prema potvrđenoj fizičkoj vrednosti. U postojećoj go-ora v2.9.0 putanji za LOB locator, nulta dužina dekodiranog sadržaja može biti predstavljena kao NULL. Postojeći GET zato nije pouzdan izvor razlike bez posebnog SQL indikatora. Predlog za sledeći korak je čitanje eksplicitnog SQL stanja (NULL, prazno, sadržaj) uz puni CLOB i provera konkretne Oracle konfiguracije nad oba pripremna view-a. GET ugovor nije menjan u ovom koraku.
+
+Izolovani testovi pokrivaju matricu prava, validaciju vrednosti i identifikatora, duplikate, T3 uslov, no-op, konflikt, istoriju, rollback i nepoznat ishod commita. Ciljani testovi i kompletan `go test ./... -count=1`, `go build ./...` i `go vet ./...` prošli su lokalno sa isključenim Oracle testovima. Oracle DML nije pokretan. U sledećem koraku, uz posebno odobrenje, proveriti oba istorijska CLOB polja za NULL, EMPTY_CLOB, razmak i tekst duži od 4000 bajtova sa ćirilicom i latinicom. Proveriti očuvanje TEKST pri drugim izmenama, atomsku istoriju i rollback, paralelne izmene dve komisije, konflikt istog polja i zadržavanje lock-a. Naknadna potvrda fizičkog tipa ID_OPERACIJE evidentirana je u 91.5.B.2.1.
+
+Repository korak čeka pregled i Oracle integracionu verifikaciju. HTTP, frontend i prikaz istorije ostaju van obima.
+
+## 91.5.B.2.1 – Očuvanje stanja TEKST i završni pregled repository sloja
+
+Na Oracle testnoj bazi potvrđen je `ID_OPERACIJE VARCHAR2(64 BYTE) NOT NULL` u obe istorijske tabele. Kanonski tekstualni UUID ostaje ugovor repository-ja.
+
+GET za T1–T4 čita puni CLOB i dodatnu internu projekciju `TEKST_STATE`. Oracle NULL ostaje JSON `null`, EMPTY_CLOB daje JSON `""` i kada drajver pošalje NULL, a CONTENT zahteva neprazan validan UTF-8 sadržaj. Nepoznat indikator ili neslaganje sa sadržajem prekida čitanje. Grupno poređenje koristi normalizovanu reprezentaciju sa očuvanom razlikom NULL i EMPTY_CLOB. Ugovor odgovora i view-ovi ostaju isti.
+
+GET čuva puni ključ sa sekundama, decimalne ID stringove, razmak u KOM i sirove nullable komisijske korekcije. SAVE koristi te vrednosti za optimističko poređenje odgovarajućih fizičkih polja. Postojeći EMPTY_CLOB može biti original TEKST izmene, dok nova prazna vrednost nije dozvoljena. Efektivne vrednosti služe prikazu.
+
+Pregled koda potvrdio je autorizaciju, CHECK_LOCK, zaključavanje po doslednom redosledu, T3 proveru pripadnosti i poređenje originala pod zaključavanjem u istoj transakciji. Ciljani update i istorija obuhvataju stvarne izmene, a no-op ne menja DATIZM. Save zadržava lock, ne ponavlja commit i ne vraća bind podatke u greškama. Postojeći user i PGI pozivi zadržavaju iste upite i pravila, uz nov pristup preko iste transakcije za save.
+
+Izolovani testovi su prošireni na sva stanja CLOB-a kroz T1–T4, odsutan sadržaj u CONTENT stanju, Unicode preko 4000 bajtova, JSON i grupnu konzistentnost. `go build ./...`, `go vet ./...` i `git diff --check` prošli su. Ciljani testovi su kompajlirani. Windows Application Control blokirao je izvršavanje njihovog binarnog fajla, kao i izvršavanje paketa `cmd/api` i `repository/oraclerepo` u punom testu. `models`, `token` i `util` prošli su. Oracle integracioni testovi nisu pokretani.
+
+Predložena Oracle provera čitanja je poređenje GET izlaza sa SQL indikatorom stanja nad oba view-a za NULL, EMPTY_CLOB i pun Unicode CLOB, uključujući ponovljene redove iste grupe. Posebno odobriti DML proveru prelaska sa NULL i EMPTY_CLOB na sadržaj i proveriti fizičke vrednosti istorije, očuvanje teksta pri promeni drugih polja, ciljane konkurentne upise, T3 pripadnost, rollback i zadržavanje lock-a posle čuvanja.
+
+## 91.5.B.2.2 – Read-only Oracle provera čitanja TEKST
+
+Pripremljen je `TestGetPiMMPreparationCLOBIntegration`. Test koristi postojeći Oracle testni repository i proveru svih šest parametara okruženja. Zahteva `TIS_ORACLE_TEST=1`, `TIS_ORACLE_TEST_PREP_CLOB=1`, `TIS_ORACLE_TEST_LOCK_TARGET=EMSDB19CTEST` i postojeći obavezni `TIS_ORACLE_TEST_USERNAME`. Ciljani `-run '^TestGetPiMMPreparationCLOBIntegration$'` bira samo proveru čitanja.
+
+Test traži postojeće događaje za T1–T3 preko PI_MM_PRIP_V i za T4 preko PI_T4_MM_PRIP_V. Zasebno proverava Oracle NULL, EMPTY_CLOB, neprazan CLOB, Unicode, sadržaj preko 4000 bajtova i grupu sa više različitih fizičkih stavki za T1–T3. Za T3 traži samo stavke vidljive po postojećem pravilu pripreme. Ako nema pogodnog događaja, slučaj evidentira kao SKIP i ostavlja nepotvrđenim. T4 nema fizičke stavke.
+
+SQL nad PI_DDD nezavisno utvrđuje NULL i dužinu CLOB-a. GET proverava broj stavki u grupi i vraća `nil`, prazan string ili puni sadržaj. JSON zadržava `null`, `""` ili isti tekst. Za neprazan CLOB Oracle poredi UTF-8 fragmente sa skladištenim CLOB-om pomoću DBMS_LOB.COMPARE. Pored sadržaja proverava se i ukupna pokrivenost izvornog CLOB-a. Upiti su SELECT bez zaključavanja, a tekst se ne ispisuje u logovima.
+
+Lokalno su prošli `go test ./cmd/api -count=1`, `go build ./...`, `go vet ./...` i `git diff --check`. Windows Application Control blokirao je repository test u zasebnom i punom pokretanju. Ostali testirani paketi prošli su u završnom punom pokretanju.
+
+Oracle test čeka izvršavanje na poslovnom računaru. Nisu izvršene Oracle mutacije. Rezultati Oracle čitanja i dostupnost pojedinačnih istorijskih uzoraka ostaju nepotvrđeni do tog izvršavanja. Faza 91.5.B.3 čeka potvrdu rezultata.

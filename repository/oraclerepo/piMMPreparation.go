@@ -5,9 +5,16 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tijanadmi/ddn_rdc/models"
 )
+
+const piMMPreparationTextState = `CASE
+       WHEN v.TEKST IS NULL THEN 'NULL'
+       WHEN DBMS_LOB.GETLENGTH(v.TEKST) = 0 THEN 'EMPTY'
+       ELSE 'CONTENT'
+       END AS TEKST_STATE`
 
 const piMMPreparationSelect = `
 SELECT TO_CHAR(v.DATIZV, 'YYYY-MM-DD"T"HH24:MI:SS'), v.ID_S_TIPD, TO_CHAR(v.ID1, 'TM9'),
@@ -31,7 +38,7 @@ SELECT TO_CHAR(v.DATIZV, 'YYYY-MM-DD"T"HH24:MI:SS'), v.ID_S_TIPD, TO_CHAR(v.ID1,
        v.SKR_VRPD, TO_CHAR(v.ID_S_VREM_USL, 'TM9'), TO_CHAR(v.ID1_S_GRUZR, 'TM9'),
        TO_CHAR(v.ID1_S_UZROK, 'TM9'), TO_CHAR(v.ID2_S_GRUZR, 'TM9'), TO_CHAR(v.ID2_S_UZROK, 'TM9'),
        TO_CHAR(v.ID_S_VROPR, 'TM9'), TO_CHAR(v.ID_S_GRRAZ, 'TM9'), TO_CHAR(v.ID_S_RAZLOG, 'TM9'),
-       v.STATUS_GRUPE, TO_CHAR(v.DATPRI_GRUPE, 'YYYY-MM-DD"T"HH24:MI:SS'), TO_CHAR(v.DATIZM_GRUPE, 'YYYY-MM-DD"T"HH24:MI:SS')
+       v.STATUS_GRUPE, TO_CHAR(v.DATPRI_GRUPE, 'YYYY-MM-DD"T"HH24:MI:SS'), TO_CHAR(v.DATIZM_GRUPE, 'YYYY-MM-DD"T"HH24:MI:SS'), ` + piMMPreparationTextState + `
 FROM PGI.PI_MM_PRIP_V v
 WHERE v.DATIZV >= TO_DATE(:1, 'YYYY-MM-DD')
   AND v.DATIZV < TO_DATE(:2, 'YYYY-MM-DD')
@@ -50,7 +57,7 @@ const piMMPreparationT4Query = `
 SELECT TO_CHAR(v.DATIZV, 'YYYY-MM-DD"T"HH24:MI:SS'), v.ID_S_TIPD, TO_CHAR(v.ID1, 'TM9'),
        v.TEKST, v.KOM1, v.KOM2, v.KOM3, v.KOM4, v.KOM5, v.KOM6, v.KOM7, v.KOM8,
        v.MRC, v.OPIST4,
-       v.STATUS, TO_CHAR(v.DATPRI, 'YYYY-MM-DD"T"HH24:MI:SS'), TO_CHAR(v.DATIZM, 'YYYY-MM-DD"T"HH24:MI:SS')
+       v.STATUS, TO_CHAR(v.DATPRI, 'YYYY-MM-DD"T"HH24:MI:SS'), TO_CHAR(v.DATIZM, 'YYYY-MM-DD"T"HH24:MI:SS'), ` + piMMPreparationTextState + `
 FROM PGI.PI_T4_MM_PRIP_V v
 WHERE v.DATIZV >= TO_DATE(:1, 'YYYY-MM-DD')
   AND v.DATIZV < TO_DATE(:2, 'YYYY-MM-DD')
@@ -127,11 +134,15 @@ func (m *OracleDBRepo) GetPiMMPreparation(ctx context.Context, year, month, tipd
 func scanPreparationRow(rows *sql.Rows, t4 bool) (models.PreparationEvent, models.PreparationItem, error) {
 	var event models.PreparationEvent
 	var item models.PreparationItem
+	var textState string
 	choices := &event.CommissionChoices
 	dest := []any{&event.Key.Datizv, &event.Key.Tipd, &event.Key.ID1, &event.Tekst,
 		&choices[0], &choices[1], &choices[2], &choices[3], &choices[4], &choices[5], &choices[6], &choices[7]}
 	if t4 {
-		err := rows.Scan(append(dest, &event.MRC, &event.Opist4, &event.Status, &event.DatPri, &event.DatIzm)...)
+		if err := rows.Scan(append(dest, &event.MRC, &event.Opist4, &event.Status, &event.DatPri, &event.DatIzm, &textState)...); err != nil {
+			return event, item, err
+		}
+		err := applyPreparationTextState(&event, textState)
 		return event, item, err
 	}
 
@@ -156,9 +167,36 @@ func scanPreparationRow(rows *sql.Rows, t4 bool) (models.PreparationEvent, model
 		&original.Funkc, &original.SkrVrpd, &original.IDSVremUsl, &original.ID1SGruZr,
 		&original.ID1SUzrok, &original.ID2SGruZr, &original.ID2SUzrok, &original.IDSVrOpr,
 		&original.IDSGrRaz, &original.IDSRazlog,
-		&event.Status, &event.DatPri, &event.DatIzm)...)
+		&event.Status, &event.DatPri, &event.DatIzm, &textState)...)
+	if err != nil {
+		return event, item, err
+	}
 	item.CommissionCorrections = map[string]models.PreparationCorrection{"2": zam, "3": vno, "4": dv}
-	return event, item, err
+	return event, item, applyPreparationTextState(&event, textState)
+}
+
+// A zero-length locator can be decoded as nil by the driver. The companion
+// expression distinguishes that case from a database NULL.
+func applyPreparationTextState(event *models.PreparationEvent, state string) error {
+	switch state {
+	case "NULL":
+		if event.Tekst == nil {
+			return nil
+		}
+	case "EMPTY":
+		if event.Tekst == nil || *event.Tekst == "" {
+			empty := ""
+			event.Tekst = &empty
+			return nil
+		}
+	case "CONTENT":
+		if event.Tekst != nil && *event.Tekst != "" && utf8.ValidString(*event.Tekst) {
+			return nil
+		}
+	default:
+		return fmt.Errorf("unknown monthly preparation TEKST state")
+	}
+	return fmt.Errorf("inconsistent monthly preparation TEKST state")
 }
 
 func samePreparationGroup(a, b models.PreparationEvent) bool {
