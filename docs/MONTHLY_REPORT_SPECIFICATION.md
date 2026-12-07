@@ -97,7 +97,13 @@ Mesec je ceo broj od 1 do 12, a godina od 1 do 9999, uz isključen decembar 9999
 
 Svi odgovori lock ruta imaju `Cache-Control: no-store`. Kanonske rute izostavljene su iz Gin access loga, a recovery ne ispisuje sadržaj zahteva ili panike. Pre Gin rutiranja, zasnovano na `EscapedPath()`, nestandardne lock putanje se odbijaju bez preusmeravanja. Dodatno dekodiranje samo klasifikuje zahtev i ne menja putanju. Ograničeno je na osam slojeva i 16 KiB po vrednosti kojoj je potrebno dodatno dekodiranje. Prekoračenja se odbijaju. Naziv `lockToken` u query parametrima, uključujući enkodirane varijante, proverava se i nezavisno od putanje. Sumnjivi zahtevi se odbijaju pre Gin logovanja i dobijaju `no-store`. Postojeća CORS politika ostaje na snazi.
 
-Zaštita obuhvata aplikativni HTTP sloj. Pre produkcije proveriti logove eventualnog reverse proxy-ja i ponovo proceniti odloženo otkazivanje Oracle operacije. Faza 91.4.C je završena na osnovu izolovanih HTTP i kompletnih Go provera. Sledeća je 91.4.D za HTTP integraciju sa stvarnom Oracle bazom. [Rezultati provera](MONTHLY_REPORT_PROGRESS.md#914c--završna-http-verifikacija)
+Zaštita obuhvata aplikativni HTTP sloj. Pre produkcije proveriti logove eventualnog reverse proxy-ja i ponovo proceniti odloženo otkazivanje Oracle operacije. Faza 91.4.C je završena na osnovu izolovanih HTTP i kompletnih Go provera. Faza 91.4.D potvrdila je HTTP integraciju sa stvarnom Oracle testnom bazom. [Rezultati provera](MONTHLY_REPORT_PROGRESS.md#914c--završna-http-verifikacija)
+
+### Završetak zaključavanja
+
+Svih 11 provera faze 91.4.D prošlo je. Manuelni HTTP testovi potvrdili su status, acquire, ponovni acquire, heartbeat, odbijanje pogrešnog tokena i idempotentan release. Automatizovani HTTP Oracle test potvrdio je konflikt između različitih korisnika iste komisije za isti period i međusobnu izolaciju zaključavanja različitih komisija. Nezavisna SQL kontrola za januar–maj 2099. potvrdila je odsustvo zaostalih slogova.
+
+Faze 91.4.D i 91.4.E su završene, kao i faza 91.4 u celini. Sledeća je 91.5 – čuvanje izmena i istorija promena. Implementacija sledi posle usaglašavanja specifikacije. Pre produkcije ostaju obavezne ponovna procena odloženog Oracle otkazivanja i kontrola poverljivih podataka u logovima eventualnog reverse proxy-ja. Forms ne koristi web zaključavanje, pa je optimistička provera originalnih vrednosti pri čuvanju obavezna. [Završni rezultati](MONTHLY_REPORT_PROGRESS.md#914d--http-integracija-sa-oracle-testnom-bazom)
 
 ### Transakcije, konkurentnost i istorija
 

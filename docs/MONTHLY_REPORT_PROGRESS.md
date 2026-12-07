@@ -324,4 +324,43 @@ Na poslovnom računaru proverena je implementacija iz commita `9a467935ace7b5ce3
 
 Prošli su i `go test ./... -count=1` za sve pakete, `go build ./...` i `go vet ./...`. Potvrđeni su status, acquire, heartbeat i release, autorizacija, validacija, mapiranje grešaka, zaštita tokena i CORS preflight. [Usvojeni HTTP ugovor](MONTHLY_REPORT_SPECIFICATION.md#http-ugovor-za-zaključavanje)
 
-**Faza 91.4.C je završena.** Sledeća faza je **91.4.D – Integraciono testiranje HTTP endpointa sa stvarnom Oracle bazom** i čeka poseban zahtev. Pre produkcije ostaju otvorene ponovna procena odloženog Oracle otkazivanja i provera zaštite poverljivih podataka u logovima eventualnog reverse proxy-ja.
+**Faza 91.4.C je završena.** Sledeća faza je **91.4.D – Integraciono testiranje HTTP endpointa sa stvarnom Oracle bazom**. Pre produkcije ostaju otvorene ponovna procena odloženog Oracle otkazivanja i provera zaštite poverljivih podataka u logovima eventualnog reverse proxy-ja.
+
+## 91.4.D – HTTP integracija sa Oracle testnom bazom
+
+Svih **11 provera** faze 91.4.D uspešno je završeno.
+
+| Provera | Potvrđeni rezultat |
+| --- | --- |
+| D.1 | Potvrđeno Oracle testno okruženje. |
+| D.2 | GET slobodnog perioda vratio je 200. |
+| D.3 | Acquire je vratio 201 i validan token dužine 32 znaka. |
+| D.4 | GET zauzetog perioda vratio je 200 bez otkrivanja tokena. |
+| D.5 | Ponovni acquire istog korisnika vratio je 409 i `lock_occupied`. |
+| D.6 | Različiti korisnici ZAM komisije ne mogu istovremeno zaključati isti period. |
+| D.7 | ZAM i VN istovremeno drže nezavisna zaključavanja za isti period. |
+| D.8 | Heartbeat je vratio 200 i produžio preostalo vreme sa 141 na 299 s. |
+| D.9 | Heartbeat sa pogrešnim tokenom vratio je 409 i `lock_invalid_or_expired`. |
+| D.10 | Release i ponovljeni release vratili su 204. Naknadni GET potvrdio je slobodan period. |
+| D.11 | Završna kontrola potvrdila je da nema preostalih slogova za namenski testni mesec. |
+
+D.1–D.5 i D.8–D.10 provereni su manuelno, a automatizovani `TestPiMMPreparationLockHTTPIntegration` obuhvatio je D.6, D.7 i D.11. Test iz commita `03480694cb0a1f32e050f7ea177800f909e9495f` prošao je na poslovnom računaru 7.12.2026.
+
+```text
+D.6: different users in ZAM
+D.7: simultaneous locks for ZAM and VN
+D.11: final SQL check for all rows in the dedicated month
+PASS: TestPiMMPreparationLockHTTPIntegration (0.20s)
+PASS
+ok github.com/tijanadmi/ddn_rdc/cmd/api 0.478s
+```
+
+Nezavisna završna SQL kontrola `PGI.PI_MM_LOCK` za januar–maj 2099. vratila je **0 redova**. Potvrđeno je preskakanje testa bez eksplicitnog opt-in. Test namerno ne obuhvata LDAP autentifikaciju drugih korisnika. Implementacija dodatnog integracionog testa nije menjala produkcioni kod.
+
+## 91.4.E – Formalno zatvaranje faze 91.4
+
+**Faze 91.4.D i 91.4.E su završene. Faza 91.4 – zaključavanje pripreme mesečnog pogonskog izveštaja – završena je u planiranom obimu.**
+
+Pre produkcije ostaje obavezna ponovna procena kašnjenja Oracle otkazivanja i provera logovanja poverljivih podataka na eventualnom reverse proxy sloju. Oracle Forms radi mimo web mehanizma zaključavanja, pa čuvanje izmena mora da uključi optimističku kontrolu originalnih vrednosti.
+
+Sledeća faza je **91.5 – čuvanje izmena i istorija promena**. Implementacija čeka usaglašavanje specifikacije.
