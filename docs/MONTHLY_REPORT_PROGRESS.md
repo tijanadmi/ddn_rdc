@@ -584,3 +584,9 @@ Odobren je izuzetak za nastavak statičke implementacije pre verifikacije 91.7.B
 Frontend je proširen poslovnim kontrolama prema komisijskoj matrici za T1–T4. Grupni izbor aktivne komisije uređuje se u panelu komisija, a ostala dozvoljena polja u panelu detalja. Prikaz razlikuje izvorne, sirove i efektivne vrednosti, koristi LOV i dopušta reset korekcije na NULL. Lokalni draft čuva sirove originale preko refetch-a i prikazuje lokalne izmene bez upisa. Promena tačke sa draft-om zahteva potvrdu odbacivanja, završetak sesije prvo zahteva potvrđeno odbacivanje, a reload i zatvaranje taba mogu prikazati browser upozorenje. SAVE i potpuna navigaciona zaštita ostaju za 91.7.E.
 
 91.7.B–D su implementirane, ali još neverifikovane izvršavanjem testova. Za 91.7.D izvršeni su samo statički pregled i git diff --check. Testovi, build, vet, instalacije, serveri i Oracle provere nisu pokretani. Go poslovni kod, Oracle objekti i routing nisu menjani. Detalji su u `tis_frontend/docs/MONTHLY_PREPARATION_EDITING_PLAN.md`. 91.7.E nije započeta.
+
+### 91.7.E.1 — SAVE, konflikti i oporavak
+
+Odobrena je podela 91.7.E na SAVE i oporavak (E.1), analizu navigacije (E.2) i implementaciju navigacione zaštite uz odobrenje (E.3). E.1 je implementirana u React formi. SAVE koristi postojeći atomski API bez replay-a. Potvrđen commit briše poslati draft i pokreće sveže čitanje uz zadržavanje lock-a. Konflikt i nepoznat ishod zadržavaju draft i omogućavaju poređenje sa odvojeno pročitanim stanjem. Isti batch sa nepotvrđenim ishodom ostaje blokiran u otvorenoj formi. Lokalni dijalozi pokrivaju promenu tačke, perioda i završetak editovanja.
+
+91.7.E.1 je implementirana, ali neverifikovana izvršavanjem testova. Statički pregled i git diff --check prošli su. Testovi, build, vet, instalacije, serveri i Oracle skripte nisu pokretani. Go aplikativni kod i Oracle objekti nisu menjani. Razrada je u `tis_frontend/docs/MONTHLY_PREPARATION_EDITING_PLAN.md`. 91.7.E.2 nije započeta.
