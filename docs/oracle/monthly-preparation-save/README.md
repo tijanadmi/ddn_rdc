@@ -1,50 +1,48 @@
 # Oracle fixture za integraciono testiranje mesečne pripreme
 
-Jun 2099 je rezervisan za repository paket, jul 2099 za HTTP paket. Svaki period koristi poseban run ID. Koordinirati termin sa vlasnikom testne baze i koristiti jednu pripremu, jedan testni proces i jedno čišćenje po periodu. Završiti sve sesije za mutacije i testne procese pre čišćenja. Koristiti novu, namensku SQL*Plus ili SQLcl sesiju bez prethodnog otvorenog posla. Spool čuvati lokalno van repozitorijuma.
+Jun 2099 je rezervisan za repository paket, jul 2099 za HTTP paket. Svaki period koristi poseban run ID. Koordinirati termin sa vlasnikom testne baze i koristiti jednu pripremu, jedan testni proces i jedno čišćenje po periodu. Završiti sve sesije za mutacije i testne procese pre čišćenja. Za svaku operaciju koristiti novu, namensku TOAD sesiju bez prethodnog otvorenog posla. Izlaz DBMS_OUTPUT čuvati lokalno van repozitorijuma.
+
+## Pokretanje kroz TOAD Editor (F9)
+
+Otvoriti `fixture.sql` na odgovarajućoj Oracle konekciji. Uključiti **DBMS Output** za tu sesiju. Obeležiti blok od `DECLARE` do završnog `END;`, bez samostalne kose crte `/`, pa pritisnuti **F9 (Execute Statement)**. U dijalogu za bind promenljive uneti sledeće vrednosti. Ako TOAD konfiguracija ne nudi unos bindova u PL/SQL-u, u privremenom tabu zameniti samo desne strane šest deklaracija na vrhu bloka SQL literalima, na primer `:= 'PRECHECK';` ili `:= NULL;`. Ne čuvati popunjene vrednosti u repozitorijumu.
+
+| Bind | Vrednost |
+| --- | --- |
+| `fixture_action` | `PRECHECK`, `CREATE`, `VERIFY`, `RECOVER`, `CLEANUP` ili `POSTCHECK` |
+| `fixture_period` | `2099-06` ili `2099-07` |
+| `fixture_run_id` | Jedinstvena UTC oznaka `YYYYMMDDHHMMSS` za taj period |
+| `fixture_approve` | SQL `NULL` za read-only operacije, `CREATE_TEST_FIXTURE` ili `CLEANUP_TEST_FIXTURE` za odgovarajuću odobrenu izmenu |
+| `fixture_item_ids` | SQL `NULL` osim za CLEANUP i POSTCHECK, kada se unosi sedam fizičkih ID-jeva iz manifesta odvojenih zarezom |
+| `fixture_operations` | SQL `NULL` osim za CLEANUP sa potvrđenim save operacijama, kada se unose odobreni UUID-jevi odvojeni zarezom |
+
+PRECHECK, VERIFY, RECOVER i POSTCHECK otvaraju read-only transakciju. Blok završava transakciju i vraća grešku TOAD-u ako provera padne. `.sql` wrapperi za SQL*Plus/SQLcl i dalje koriste isti blok. Pri njihovom korišćenju `fixture_item_ids` deklarisati kao `VARCHAR2(139)`.
 
 ## 1. PGI priprema
 
 Prijaviti se interaktivno na testni servis sa nalogom PGI. U primeru je jun, za jul promeniti period, spool i run ID. Run ID je jedinstvena UTC vremenska oznaka u formatu YYYYMMDDHHMMSS. Zabeležiti ga pre pokretanja, sačuvati i kod ponovnog povezivanja. Ista vrednost se upisuje u DATPRI grupa i stavki kao nepromenljiva oznaka vlasništva.
 
-Pokrenuti iz korena backend repozitorijuma. SQL skripte same proveravaju svih šest parametara identiteta. Za CREATE i CLEANUP zahtevaju i zasebnu oznaku odobrenja.
+Pokrenuti akciju `PRECHECK` pod PGI za oba rezervisana meseca, sa posebnim run ID-jem za svaki. Blok proverava svih šest parametara identiteta. Za CREATE i CLEANUP zahteva i zasebnu oznaku odobrenja.
+
+Potvrditi `CHECKED|PRECHECK`. Pregledati RUN i GROUP zapise iz DBMS_OUTPUT i sačuvati ih pre kreiranja. Provera obuhvata zauzetost celog meseca u poslovnim tabelama, istoriji grupa i lock tabeli, uključujući istekle lock-ove. Proverava se da `PGI.S_VRPD` sadrži vrstu 12 za T4, da `TED.S_MRC` ima naziv za ID 6 i da `PI_DD` nema dodatnih `NOT NULL` kolona koje T4 INSERT ne popunjava. `T4_MRC_ZA_DAN` čita postojeće T4 redove po tačnom `DATIZV`, pa se proverava nakon INSERT-a. Pre prvog CREATE pregledati aktivna CHECK i FK ograničenja za PI_DD read-only upitom ispod. Oracle zatim primenjuje ograničenja pri stvarnom INSERT-u u transakciji fixture-a. PI_DD_HIST nema datum grupe, pa se proverava po stvarnim fizičkim ID nakon njihove dodele, pre commit-a.
 
 ```sql
-WHENEVER SQLERROR EXIT FAILURE ROLLBACK
-WHENEVER OSERROR EXIT FAILURE ROLLBACK
-SPOOL prep-save-2099-06-precheck.log
-VARIABLE fixture_period VARCHAR2(7)
-VARIABLE fixture_run_id VARCHAR2(14)
-VARIABLE fixture_approve VARCHAR2(40)
-VARIABLE fixture_item_ids VARCHAR2(119)
-VARIABLE fixture_operations VARCHAR2(4000)
-EXEC :fixture_period := '2099-06'
-EXEC :fixture_run_id := '20261207173500'
-@docs/oracle/monthly-preparation-save/precheck.sql
-SPOOL OFF
+SELECT c.constraint_name, c.constraint_type, cc.column_name,
+       c.search_condition_vc, c.r_owner, c.r_constraint_name
+FROM all_constraints c
+JOIN all_cons_columns cc
+  ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name
+WHERE c.owner = 'PGI' AND c.table_name = 'PI_DD' AND c.status = 'ENABLED'
+  AND c.constraint_type IN ('C', 'R')
+ORDER BY c.constraint_name, cc.position;
 ```
 
-Potvrditi `CHECKED|PRECHECK`. Pregledati RUN i GROUP zapise iz precheck spoola i sačuvati ih pre kreiranja. Provera obuhvata zauzetost celog meseca u poslovnim tabelama, istoriji grupa i lock tabeli, uključujući istekle lock-ove. Proveravaju se šifarnici i direktan rezultat funkcije za MRC budućeg T4 događaja. Prvi prolaz je read-only. Ako budući datum ne daje MRC ili šifarnik ne prolazi, prijaviti rezultat i zaustaviti se pre kreiranja. PI_DD_HIST nema datum grupe, pa se proverava po stvarnim fizičkim ID nakon njihove dodele, pre commit-a.
+Tek uz odobrenje za DML, u novoj namenskoj PGI sesiji pokrenuti `CREATE` kroz isti blok sa istim periodom i run ID-jem i odobrenjem `CREATE_TEST_FIXTURE`.
 
-Tek uz odobrenje za DML, u istoj ili novoj namenskoj PGI sesiji sa ponovo definisanim istim periodom i run ID:
-
-```sql
-SPOOL prep-save-2099-06-create.log
-EXEC :fixture_approve := 'CREATE_TEST_FIXTURE'
-@docs/oracle/monthly-preparation-save/create.sql
-SPOOL OFF
-```
-
-Potvrditi zapis COMMITTED|CREATE. Kreiranje i kontrola broja redova u view-ovima su u istoj transakciji. Brojevi grupa/stavki su T1 1/2, T2 1/1, T3 2/2, T4 1/0. Treća T3 grupa ostaje prisutna u osnovnim tabelama radi provere isključenja. T1 sadrži pravi EMPTY_CLOB i početne KOM vrednosti NULL, razmak, 0, 1, T2 pravi NULL, a T3 više od 4000 Unicode znakova. Sekvencu koristi postojeći trigger, sa očekivanim prazninama ako se transakcija poništi.
+Potvrditi `COMMITTED|CREATE`, sedam `ITEM` redova i `T4_MRC|<naziv RDC-a za ID 6>`. Po periodu se kreira šest PI_DDD i sedam PI_DD redova. Sedmi fizički red pripada T4 i deli ceo grupni ključ, uključujući sekunde `DATIZV`. Ima `ID_S_VRPD=12`, `ID_S_MRC=6`, `ID2=NULL` i `VREPOC=NULL`. Pre commita se rezultat funkcije i T4 view-a porede sa `S_MRC.NAZIV` za ID 6. Brojevi grupa/stavki su T1 1/2, T2 1/1, T3 2/2, T4 1/0. Treća T3 grupa ostaje prisutna u osnovnim tabelama radi provere isključenja. T1 sadrži pravi EMPTY_CLOB i početne KOM vrednosti NULL, razmak, 0, 1, T2 pravi NULL, a T3 više od 4000 Unicode znakova. Sekvencu koristi postojeći trigger, sa očekivanim prazninama ako se transakcija poništi.
 
 ## 2. TED verifikacija
 
-U zasebnoj sesiji pod TED, ponovo deklarisati pet bind promenljivih i postaviti isti period i run ID. Pokrenuti sledeće pre početka testova i sačuvati izlaz.
-
-```sql
-SPOOL prep-save-2099-06-ted.log
-@docs/oracle/monthly-preparation-save/verify.sql
-SPOOL OFF
-```
+U zasebnoj sesiji pod TED pokrenuti akciju `VERIFY` kroz isti blok sa istim periodom i run ID-jem. Sačuvati DBMS_OUTPUT sa `CHECKED|VERIFY`, `T4_MRC` i `VIEW|4|1|0`.
 
 VERIFY proverava vlasništvo, odsustvo lock-ova i vidljive redove bez DML-a. Kod ponovnog pokretanja nakon prethodnog SAVE-a prvo usaglasiti stanje i očistiti fixture. SQL VERIFY može rekonstruisati identifikatore, dok Go ReadManifest za početak svežeg testa zahteva i praznu istoriju.
 
@@ -65,9 +63,9 @@ Za HTTP prebaciti oba suite opt-in-a, period i run ID na julski fixture. Koristi
 
 ## 3. Manifest i oporavak
 
-Spoolovi i Go Manifest predstavljaju isti inventar. GROUP red nosi redni broj, puni DATIZV, tipd i ID1. ITEM red nosi redni broj, referencu na GROUP, fizički ID_PI_DD, VREPOC i ID2 ili NULL. RUN nosi period i run ID. Svi datumi ključa su do sekunde, a identifikatori decimalni stringovi. Za svaki uspešan batch dopisati ID_OPERACIJE u operationIds čim se dobije potvrđen rezultat. Posle prekida uporediti istoriju preko tačnih ključeva iz manifesta i tako pronaći ID operacije ako odgovor nije primljen. Ne beležiti sadržaj poslovnih polja ni poverljive podatke.
+Spoolovi i Go Manifest predstavljaju isti inventar. GROUP red nosi redni broj, puni DATIZV, tipd i ID1. ITEM red nosi redni broj, referencu na GROUP, fizički ID_PI_DD, VREPOC i ID2 ili NULL. Sedmi ITEM je fizički T4 red i koristi se za inventar i čišćenje; T4 API zadržava jednu grupu sa nula stavki. RUN nosi period i run ID. Svi datumi ključa su do sekunde, a identifikatori decimalni stringovi. Za svaki uspešan batch dopisati ID_OPERACIJE u operationIds čim se dobije potvrđen rezultat. Posle prekida uporediti istoriju preko tačnih ključeva iz manifesta i tako pronaći ID operacije ako odgovor nije primljen. Ne beležiti sadržaj poslovnih polja ni poverljive podatke.
 
-Ako se klijent prekine oko COMMIT-a, ponovo se povezati sa istim run ID i pokrenuti `@docs/oracle/monthly-preparation-save/recover.sql` uz novi spool. RECOVER proverava vlasništvo i ispisuje ITEM bez zavisnosti od lock-ova ili view-ova. Uspeh potvrđuje `CHECKED|RECOVER`. Pun ključ grupe uz DATPRI i položaj stavke (VREPOC, ID2) oporavljaju fizičke ID i kada spool iz CREATE nije završen. Ako inventar ne odgovara očekivanju, pregledati stanje samo čitanjem i tražiti zasebno odobrenje za oporavak. Ne pokretati ponovo CREATE dok stanje nije utvrđeno.
+Ako se klijent prekine oko COMMIT-a, ponovo se povezati sa istim run ID i pokrenuti akciju `RECOVER` uz novu kopiju DBMS_OUTPUT. RECOVER proverava vlasništvo i ispisuje ITEM bez zavisnosti od lock-ova ili view-ova. Uspeh potvrđuje `CHECKED|RECOVER`. Pun ključ grupe uz DATPRI i položaj stavke (VREPOC, ID2) oporavljaju fizičke ID i kada spool iz CREATE nije završen. Ako inventar ne odgovara očekivanju, pregledati stanje samo čitanjem i tražiti zasebno odobrenje za oporavak. Ne pokretati ponovo CREATE dok stanje nije utvrđeno.
 
 ## 4. PGI čišćenje
 
@@ -83,19 +81,10 @@ ORDER BY ID_S_KOM;
 
 Uporediti profil i vreme nastanka sa evidencijom konkretnog testa. Samo uz zasebno odobrenje DBA može u jednoj transakciji zaključati i ukloniti tačno jedan potvrđeni istekli red, uz uslove za PERIOD, ID_S_KOM, ID_USER, ID_KOR i sva tri originalna vremena bez zaokruživanja, kao i ponovnu proveru `DAT_EXPIRE <= SYSTIMESTAMP`. Ako je vrednost promenjena, pogođen broj redova različit od jedan ili vlasništvo ne može da se dokaže, uraditi rollback. Nakon commit-a ponoviti nezavisnu kontrolu odsustva lock-a.
 
-Pokrenuti PGI cleanup sa istim bindovima i run ID posle zatvaranja obe vrste testnih sesija.
+Pokrenuti akciju `CLEANUP` pod PGI sa istim periodom i run ID-jem, sedam fizičkih ID-jeva u redosledu ITEM, odobrenim UUID-jevima ili SQL NULL i odobrenjem `CLEANUP_TEST_FIXTURE`, posle zatvaranja obe vrste testnih sesija.
 
-```sql
-SPOOL prep-save-2099-06-cleanup.log
--- Set fixture_item_ids to the six physical IDs from ITEM, in manifest order.
--- Set fixture_operations to the comma-separated approved UUIDs, or NULL if no writes were recorded.
-EXEC :fixture_approve := 'CLEANUP_TEST_FIXTURE'
-@docs/oracle/monthly-preparation-save/cleanup.sql
-SPOOL OFF
-```
-
-Skripta proverava i zaključava samo namenske redove pre brisanja. Proverava istoriju po ključevima roditelja, WEB/U metapodacima, dozvoljenom profilu autora i izričito odobrenoj listi operacija iz manifesta. Ako odgovor save operacije nedostaje, prvo pronaći UUID read-only proverom istorije po manifest ključevima i proveriti autora, komisiju, vreme i izvršeni scenario pre dodavanja na listu. Skripta zatim briše istoriju, stavke i zaglavlja u jednoj transakciji. Neočekivani zapis ili nepotpun inventar izaziva rollback. Završne provere zahtevaju nula redova za period u poslovnim tabelama, istoriji grupa i lock tabeli i nula istorijskih redova za prikupljene fizičke ID. Sačuvati COMMITTED|CLEANUP i proveriti rezultate ponovo iz nezavisne sesije, koristeći fizičke ID iz manifesta za istoriju stavki. Ponovo deklarisati iste bindove, postaviti period i run ID, iz manifesta prepisati svih šest različitih ID_PI_DD odvojenih zarezom i pokrenuti `@docs/oracle/monthly-preparation-save/postcheck.sql`. Uspešna nezavisna provera ispisuje `CLEAN|0|0|0|0|0`.
+Skripta proverava i zaključava samo namenske redove pre brisanja. Proverava istoriju po ključevima roditelja, WEB/U metapodacima, dozvoljenom profilu autora i izričito odobrenoj listi operacija iz manifesta. Ako odgovor save operacije nedostaje, prvo pronaći UUID read-only proverom istorije po manifest ključevima i proveriti autora, komisiju, vreme i izvršeni scenario pre dodavanja na listu. Skripta zatim briše istoriju, stavke i zaglavlja u jednoj transakciji. Neočekivani zapis ili nepotpun inventar izaziva rollback. Završne provere zahtevaju nula redova za period u poslovnim tabelama, istoriji grupa i lock tabeli i nula istorijskih redova za prikupljene fizičke ID. Sačuvati COMMITTED|CLEANUP i proveriti rezultate ponovo iz nezavisne sesije, koristeći fizičke ID iz manifesta za istoriju stavki. Ponovo deklarisati iste bindove, postaviti period i run ID, iz manifesta prepisati svih sedam različitih ID_PI_DD odvojenih zarezom i pokrenuti akciju `POSTCHECK`. Uspešna nezavisna provera ispisuje `CLEAN|0|0|0|0|0`.
 
 ## Provere koje predstoje
 
-Kompajliranje i izvršavanje skripti na EMSDB19CTEST, budući datum u T4_MRC_ZA_DAN i puna provera view-ova na pripremljenim podacima čekaju odobrenje i proveru na poslovnom računaru. Ne menjati šifarnike, grantove ni view-ove radi testa. Neaktivna vrsta događaja, prava komisije koja menja samo sopstveni izbor i nepoznat ishod commit-a ostaju izolovani scenariji. U B.4.3 i B.4.4 koriste se stvarni save, istorija, optimistički konflikt i batch rollback.
+Kompajliranje i izvršavanje skripti na EMSDB19CTEST, rezultat T4_MRC_ZA_DAN posle kreiranja i puna provera view-ova na pripremljenim podacima čekaju odobrenje i proveru na poslovnom računaru. Ne menjati šifarnike, grantove ni view-ove radi testa. Neaktivna vrsta događaja, prava komisije koja menja samo sopstveni izbor i nepoznat ishod commit-a ostaju izolovani scenariji. U B.4.3 i B.4.4 koriste se stvarni save, istorija, optimistički konflikt i batch rollback.

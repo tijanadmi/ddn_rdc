@@ -152,7 +152,7 @@ type Group struct {
 type Item struct {
 	Group    Group   `json:"group"`
 	ID       string  `json:"id_pi_dd"`
-	Start    string  `json:"vrepoc"`
+	Start    *string `json:"vrepoc"`
 	DetailID *string `json:"id2"`
 }
 
@@ -162,6 +162,26 @@ type Manifest struct {
 	Groups       []Group  `json:"groups"`
 	Items        []Item   `json:"items"`
 	OperationIDs []string `json:"operationIds"`
+}
+
+const fixtureGroupCount = 6
+const fixtureItemCount = 7
+
+func fixtureItems(groups []Group) []Item {
+	items := make([]Item, 0, fixtureItemCount)
+	for i, groupIndex := range [fixtureItemCount]int{0, 0, 1, 2, 3, 4, 5} {
+		item := Item{Group: groups[groupIndex]}
+		if item.Group.Point != 4 {
+			start := item.Group.DatIzv[:10] + fmt.Sprintf("T05:%02d:00", i+1)
+			item.Start = &start
+		}
+		if i == 1 {
+			detail := "2"
+			item.DetailID = &detail
+		}
+		items = append(items, item)
+	}
+	return items
 }
 
 const dateTimeLayout = "2006-01-02T15:04:05"
@@ -182,11 +202,14 @@ func ReadManifest(ctx context.Context, db Queryer, cfg Config) (*Manifest, error
 	next := month.AddDate(0, 1, 0)
 	manifest := &Manifest{Period: cfg.Period, RunID: cfg.RunID, OperationIDs: []string{}}
 	var count int
-	for _, table := range []string{"PI_DDD", "PI_DD"} {
-		err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM PGI."+table+
+	for _, inventory := range []struct {
+		table string
+		count int
+	}{{"PI_DDD", fixtureGroupCount}, {"PI_DD", fixtureItemCount}} {
+		err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM PGI."+inventory.table+
 			" WHERE DATIZV >= TO_DATE(:1,'YYYY-MM-DD') AND DATIZV < TO_DATE(:2,'YYYY-MM-DD')",
 			month.Format(time.DateOnly), next.Format(time.DateOnly)).Scan(&count)
-		if err != nil || count != 6 {
+		if err != nil || count != inventory.count {
 			return nil, errors.New("unexpected save fixture inventory")
 		}
 	}
@@ -215,19 +238,14 @@ func ReadManifest(ctx context.Context, db Queryer, cfg Config) (*Manifest, error
 		}
 		manifest.Groups = append(manifest.Groups, group)
 	}
-	for i, groupIndex := range []int{0, 0, 1, 2, 3, 4} {
-		group := manifest.Groups[groupIndex]
-		start := group.DatIzv[:10] + fmt.Sprintf("T05:%02d:00", i+1)
-		var detail *string
-		if i == 1 {
-			value := "2"
-			detail = &value
-		}
+	for i, item := range fixtureItems(manifest.Groups) {
+		group := item.Group
 		var physicalID sql.NullString
 		err := db.QueryRowContext(ctx, `SELECT COUNT(*), TO_CHAR(MIN(ID_PI_DD),'TM9') FROM PGI.PI_DD
    WHERE DATIZV = TO_DATE(:1,`+sqlDateTime+`) AND ID_S_TIPD = :2 AND ID1 = TO_NUMBER(:3)
-   AND DATPRI = TO_DATE(:4,'YYYYMMDDHH24MISS') AND VREPOC = TO_DATE(:5,`+sqlDateTime+`)
-   AND DECODE(ID2, TO_NUMBER(:6), 1, 0) = 1`, group.DatIzv, group.Point, group.ID1, cfg.RunID, start, detail).Scan(&count, &physicalID)
+   AND DATPRI = TO_DATE(:4,'YYYYMMDDHH24MISS') AND DECODE(VREPOC, TO_DATE(:5,`+sqlDateTime+`), 1, 0) = 1
+   AND DECODE(ID2, TO_NUMBER(:6), 1, 0) = 1
+   AND (ID_S_TIPD <> 4 OR (ID_S_VRPD = 12 AND ID_S_MRC = 6))`, group.DatIzv, group.Point, group.ID1, cfg.RunID, item.Start, item.DetailID).Scan(&count, &physicalID)
 		if err != nil || count != 1 || !physicalID.Valid {
 			return nil, fmt.Errorf("save fixture item %d ownership check failed", i+1)
 		}
@@ -235,7 +253,8 @@ func ReadManifest(ctx context.Context, db Queryer, cfg Config) (*Manifest, error
 		if err != nil || count != 0 {
 			return nil, fmt.Errorf("save fixture item %d history preflight failed", i+1)
 		}
-		manifest.Items = append(manifest.Items, Item{group, physicalID.String, start, detail})
+		item.ID = physicalID.String
+		manifest.Items = append(manifest.Items, item)
 	}
 	return manifest, nil
 }

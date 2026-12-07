@@ -53,3 +53,30 @@ func TestSaveIntegrationOptIn(t *testing.T) {
 		})
 	}
 }
+
+func TestFixtureItemsIncludesPhysicalT4SupportRow(t *testing.T) {
+	groups := []Group{
+		{"2099-06-05T08:12:01", 1, "91"},
+		{"2099-06-10T08:12:02", 2, "92"},
+		{"2099-06-15T08:12:03", 3, "93"},
+		{"2099-06-30T08:12:04", 3, "94"},
+		{"2099-06-20T08:12:05", 3, "95"},
+		{"2099-06-25T08:12:06", 4, "96"},
+	}
+	items := fixtureItems(groups)
+	if len(items) != 7 {
+		t.Fatalf("got %d physical rows, want 7", len(items))
+	}
+	for i, groupIndex := range []int{0, 0, 1, 2, 3, 4, 5} {
+		if items[i].Group != groups[groupIndex] {
+			t.Errorf("item %d has a different group key", i+1)
+		}
+	}
+	if items[1].Start == nil || *items[1].Start != "2099-06-05T05:02:00" ||
+		items[1].DetailID == nil || *items[1].DetailID != "2" {
+		t.Fatal("existing second T1 row lost its identifying values")
+	}
+	if items[6].Start != nil || items[6].DetailID != nil {
+		t.Fatal("physical T4 support row must preserve NULL VREPOC and ID2")
+	}
+}

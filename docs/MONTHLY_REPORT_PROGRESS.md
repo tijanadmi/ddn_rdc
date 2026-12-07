@@ -476,3 +476,9 @@ Go pomoćne funkcije obezbeđuju opt-in, proveru identiteta sesije i profila i �
 Pre odobrenja DML-a na poslovnom računaru izvršiti read-only preflight, uključujući T4_MRC_ZA_DAN za oba rezervisana meseca. Prvo kreiranje i provere view-ova zahtevaju zasebno odobrenje. Repository i HTTP integracioni scenariji ostaju za 91.5.B.4.3 i 91.5.B.4.4.
 
 Završnim statičkim pregledom dodata je read-only transakcija za provere i poseban RECOVER za obnovu manifesta nezavisno od lock-a i view-ova. Cleanup zahteva šest fizičkih ID iz manifesta i eksplicitno odobrene UUID operacija; svaki drugi zapis zaustavlja čišćenje. Runbook opisuje izdvojeni DBA postupak za izgubljen token i istekao lock. Ponovljeni Go testovi potvrdili su pomoćni paket i TestPreparationLockTestTarget; Windows Application Control je pri toj proveri blokirao samo cmd/api. Oracle DML i Oracle izvršavanje skripti nisu obavljeni.
+
+#### Korekcija fixture T4 po Oracle precheck
+
+Na EMSDB19CTEST prvobitni PRECHECK vratio je ORA-20850, ponieważ funkcja T4_MRC_ZA_DAN čita T4 stavke iz PI_DD za tačan DATIZV, dok rezervisani mesec pre kreiranja mora biti prazan. Provera funkcije premeštena je posle INSERT-a. Fixture po periodu sada sadrži šest PI_DDD i sedam PI_DD redova. T4 fizički red ima puni ključ zaglavlja, ID_S_VRPD 12 i ID_S_MRC 6. CREATE pre commita proverava rezultat funkcije i view-a prema nazivu RDC-a iz S_MRC. API prikaz ostaje jedna grupa i nula stavki.
+
+Jedan zajednički PL/SQL blok sa izdvojenim parametrima može da se izvrši direktno u TOAD Editoru (F9). SQL*Plus/SQLcl wrapperi dele isti blok. Manifest, recovery, cleanup, postcheck i Go helper obuhvataju svih sedam fizičkih redova. Faza ostaje otvorena za ponovni read-only preflight u TOAD-u za oba meseca i Oracle verifikaciju pripremljenih podataka nakon odobrenja DML-a.
