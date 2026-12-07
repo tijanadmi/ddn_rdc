@@ -23,13 +23,14 @@ Za upis backend proverava validirani JWT, `TIS_USERS.STATUS = 'A'`, rolu `PGI`, 
 | 4 (DV) | KOM4 | NAPOMENA_DV, ID_S_VRPD_DV, TRAJ_DV |
 | 5–8 | Odgovarajući KOM5–KOM8 | — |
 
-Matrica korekcija potvrđena za T1; za T3 i eventualno T2 ne omogućavati dodatne korekcije dok se ne potvrde. ZAM jedina menja zajedničke tekstove; T4 samo PI_DDD. Originalne vrste i trajanja ostaju netaknuti. Nema dodavanja/brisanja događaja. SQL kolone birati isključivo iz serverske whitelist-e; bind svih vrednosti. Odbiti nedozvoljena polja, ne ignorisati ih.
+Matrica komisijskih korekcija važi za T1–T3. ZAM jedina menja zajedničke tekstove. T4 obuhvata samo PI_DDD: svaka komisija može da promeni sopstveni KOM, a ZAM dodatno može da promeni TEKST i OPIST4. Originalne vrste i trajanja ostaju netaknuti. Nema dodavanja/brisanja događaja. SQL kolone birati isključivo iz serverske whitelist-e; bind svih vrednosti. Odbiti nedozvoljena polja, ne ignorisati ih.
 
 ### Predloženi API (uskladiti sa postojećim konvencijama)
 - `GET /mesecni/priprema/komisije` vraća serverski utvrđen pristup, komisiju i prava po poljima.
 - `GET /mesecni/priprema?month=3&year=2020&tipd=1` vraća autorizovane grupe, `totalGroups` i `totalRows`. T4 koristi poseban izvor bez `PI_DD` redova. Vraća se ceo mesec za jednu tačku, bez serverske paginacije i odsecanja. Filtriranje i lokalna vizuelna paginacija pripadaju React prikazu. Stranica obuhvata cele grupe događaja sa svim stavkama.
-- `GET /mesecni/priprema/lock` vraća dozvoljeno stanje bez tuđeg tokena. `POST /mesecni/priprema/lock` eksplicitno preuzima lock i vraća token sesije. `PUT /mesecni/priprema/lock/heartbeat` održava ga, a `DELETE /mesecni/priprema/lock` idempotentno oslobađa odgovarajući red.
-- `PATCH /mesecni/priprema` čuva atomski batch grupa i redova sa tokenom, periodom, tačkom i originalnim i novim vrednostima. Prava i autor se utvrđuju serverom.
+- `GET /mesecni/priprema/lock` vraća dozvoljeno stanje bez tuđeg tokena. `POST /mesecni/priprema/lock` eksplicitno preuzima lock i vraća token sesije. `PUT /mesecni/priprema/lock/heartbeat` održava ga, a `POST /mesecni/priprema/lock/release` idempotentno oslobađa odgovarajući red.
+- `POST /mesecni/priprema/izmene` čuva atomski batch grupa i redova sa tokenom, periodom, tačkom i originalnim i novim vrednostima. Prava i autor se utvrđuju serverom.
+- `GET /mesecni/priprema/vrste-dogadjaja?tipd=1` vraća aktivne vrste događaja za T1–T3. Koristi PGI mesečnu autorizaciju, bez zahteva za zaključavanjem. Odgovor sadrži `tipd` i niz `vrste` sa `id` kao decimalnim stringom, `sifra` i `naziv`.
 - `GET /mesecni/priprema/istorija` predviđa autorizovan paginiran pregled po ključu grupe ili `ID_PI_DD`. Tačan obuhvat čitanja ostaje otvoren.
 - `GET /mesecni/priprema/objekat` predviđa pregled povezanih tačaka 1–3. Izmene kroz ovaj ekran čekaju potvrdu pravila.
 
@@ -104,6 +105,16 @@ Zaštita obuhvata aplikativni HTTP sloj. Pre produkcije proveriti logove eventua
 Svih 11 provera faze 91.4.D prošlo je. Manuelni HTTP testovi potvrdili su status, acquire, ponovni acquire, heartbeat, odbijanje pogrešnog tokena i idempotentan release. Automatizovani HTTP Oracle test potvrdio je konflikt između različitih korisnika iste komisije za isti period i međusobnu izolaciju zaključavanja različitih komisija. Nezavisna SQL kontrola za januar–maj 2099. potvrdila je odsustvo zaostalih slogova.
 
 Faze 91.4.D i 91.4.E su završene, kao i faza 91.4 u celini. Sledeća je 91.5 – čuvanje izmena i istorija promena. Implementacija sledi posle usaglašavanja specifikacije. Pre produkcije ostaju obavezne ponovna procena odloženog Oracle otkazivanja i kontrola poverljivih podataka u logovima eventualnog reverse proxy-ja. Forms ne koristi web zaključavanje, pa je optimistička provera originalnih vrednosti pri čuvanju obavezna. [Završni rezultati](MONTHLY_REPORT_PROGRESS.md#914d--http-integracija-sa-oracle-testnom-bazom)
+
+### HTTP ugovor za čuvanje
+
+Save prima jedan JSON objekat sa `year`, `month`, `tipd`, `lockToken` i nizom `dogadjaji`. Događaji nose puni ključ do sekunde i opcione nizove izmena i stavki. Svaka poslata izmena zahteva `polje`, `original` i `novo`. Identifikatori ostaju decimalni stringovi. Eksplicitni NULL, razmak i prazan CLOB ostaju zasebne vrednosti. Nepoznati i duplirani ključevi, nevalidan UTF-8 i neupareni Unicode surrogate označavaju neispravan zahtev.
+
+Save prihvata `application/json` bez charset parametra ili sa `charset=utf-8` bez obzira na velika i mala slova. Prazan ili drugi charset i neispravno Content-Type zaglavlje daju 400 `invalid_request` pre repository poziva. Telo save zahteva ograničeno je na 20 MiB, uključujući zahteve bez Content-Length. Prekoračenje daje 413 `payload_too_large`. Save koristi validirani centralni identitet iz JWT-a. Repository proverava PGI profil i lock u istoj transakciji. Prazan batch prolazi iste provere. Save i LOV koriste stabilne kodove autentifikacionih i autorizacionih grešaka i `Cache-Control: no-store`.
+
+Posle potvrđenog commita odgovor 200 vraća `idOperacije` i brojače `izmenjenoDogadjaja`, `izmenjenoStavki` i `izmenjenoPolja`. Za no-op ID je null i brojači su nula. Kod `original_value_conflict` odgovor 409 vraća prvi konflikt u nizu `konflikti` sa ključem, opcionim ID-jem stavke i poljem. Nepoznat ishod commita daje `save_commit_failed` uz 500 ili 503 za privremenu grešku, `ishod: "unknown"` i `idOperacije`, koji može biti null. Nema automatskog retry-ja. `operation_canceled` se javno mapira na 500 `internal_error`, kao kod lock endpointa.
+
+Zaštita osetljivih URL-ova primenjuje se pre Gin rutiranja. Logovi i greške izostavljaju lockToken i sadržaj zahteva. Postojeća CORS politika i limit tela lock handlera ostaju na snazi.
 
 ### Transakcije, konkurentnost i istorija
 

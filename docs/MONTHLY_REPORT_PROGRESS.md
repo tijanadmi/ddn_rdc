@@ -428,4 +428,18 @@ Read-only `TestGetPiMMPreparationCLOBIntegration` prošao je nad **EMSDB19CTEST*
 
 Dva nepotvrđena slučaja ne blokiraju nastavak razvoja, jer je zajednička CLOB logika uspešno proverena na ostalim tačkama. **91.5.B.2.2 je završena u predviđenom read-only obimu.**
 
-Stvarno čuvanje podataka, upis istorije, optimistički konflikti, transakcioni rollback i ostali Oracle DML scenariji još nisu integraciono verifikovani. Provere ostaju za **91.5.B.4**. Implementacija **91.5.B.3** čeka poseban zahtev.
+Stvarno čuvanje podataka, upis istorije, optimistički konflikti, transakcioni rollback i ostali Oracle DML scenariji još nisu integraciono verifikovani. Provere ostaju za **91.5.B.4**. Implementacija **91.5.B.3** evidentirana je ispod.
+
+## 91.5.B.3 – HTTP save i LOV
+
+Implementirani su JWT endpointi POST `/mesecni/priprema/izmene` i GET `/mesecni/priprema/vrste-dogadjaja`, sa postojećim repository metodama. Save ima strogo JSON dekodiranje, limit tela od 20 MiB i 413 `payload_too_large`. LOV traži PGI mesečnu autorizaciju i radi bez lock-a. Obe rute imaju `no-store` i stabilne kodove grešaka. Postojeći JWT, PGI i lock ugovori zadržavaju prethodne formate odgovora.
+
+Neuspešan commit vraća `save_commit_failed` sa nepoznatim ishodom i bez ponavljanja operacije. Otkazivanje se javno mapira na 500 `internal_error`, kao u lock handlerima. Zaštita osetljivih URL-ova i logova važi za save pre Gin rutiranja.
+
+Dodati su izolovani HTTP testovi za ugovor, validaciju, granice transportnog limita, autorizaciju, konflikt, commit, logove i CORS. Oracle DML i stvarna verifikacija upisa ostaju za 91.5.B.4.
+
+Lokalno su prošli `go test ./cmd/api -count=1`, `go build ./...`, `go vet ./...` i `git diff --check`. U punom `go test ./... -count=1` prošli su HTTP i ostali izvršeni paketi, dok je Windows Application Control blokirao izvršavanje testnog binarnog fajla za `repository/oraclerepo`. Oracle integracioni testovi nisu pokretani.
+
+Završni pregled potvrdio je da se opt-in format grešaka primenjuje samo na save i LOV, a save poziva repository najviše jednom sa identitetom iz verifikovanog JWT-a. Odgovor 200 sledi tek posle uspešnog repository rezultata. Save sada prihvata `application/json` bez charset parametra ili sa `charset=utf-8` bez obzira na velika i mala slova. Drugi ili prazan charset i neispravno zaglavlje odbijaju se pre repository poziva. Dodato je sedam regresionih podtestova. Usklađen je opis primene matrice na T1–T3 i posebnih pravila T4, uz postojeća komisijska prava.
+
+Nakon korekcije prošli su `go build ./...`, `go vet ./...` i `git diff --check`. Windows Application Control blokirao je pokretanje `cmd/api` testnog binarnog fajla u zasebnom i punom pokretanju, kao i `repository/oraclerepo` u punom pokretanju. `models`, `token` i `util` prošli su. Završna Go verifikacija i izvršavanje novih charset podtestova čekaju poslovni računar.

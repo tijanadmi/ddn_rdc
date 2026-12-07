@@ -172,6 +172,8 @@ func (server *Server) setupRouter() {
 	authRoutes.POST(preparationLockPath, server.acquirePiMMPreparationLock)
 	authRoutes.PUT(preparationLockPath+"/heartbeat", server.heartbeatPiMMPreparationLock)
 	authRoutes.POST(preparationLockPath+"/release", server.releasePiMMPreparationLock)
+	authRoutes.POST(preparationSavePath, server.savePiMMPreparation)
+	authRoutes.GET(preparationEventTypesPath, server.listPiMMPreparationEventTypes)
 	authRoutes.GET("/mesecnip", server.listPiMMByPage)
 	authRoutes.GET("/mesecnit4", server.listPiMMT4)
 	authRoutes.GET("/mesecnit4p", server.listPiMMT4ByPage)
@@ -215,7 +217,7 @@ func (server *Server) setupRouter() {
 	authRoutes.GET("/dogadjaji/:id/slike", server.getObavSlike)
 	authRoutes.GET("/getangazovaniukovaoci/:id", server.getAngazovaniRukovaoci)
 
-	server.router = protectPreparationLockRequests(router)
+	server.router = protectPreparationRequests(router)
 }
 
 // Start runs the HTTP server on a specific address.

@@ -20,12 +20,12 @@ func authMiddleware(tokenMaker token.Maker) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		raw, err := util.GetAccessToken(ctx)
 		if err != nil || raw == "" {
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
+			abortAuthorization(ctx, http.StatusUnauthorized, "unauthenticated", "nevažeća autentifikacija")
 			return
 		}
 		payload, err := tokenMaker.VerifyToken(raw, token.Access)
 		if err != nil {
-			ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
+			abortAuthorization(ctx, http.StatusUnauthorized, "unauthenticated", "nevažeća autentifikacija")
 			return
 		}
 		ctx.Set(authorizationPayloadKey, payload)

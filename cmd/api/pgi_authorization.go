@@ -20,15 +20,15 @@ func (server *Server) authorizePGIMonthlyPreparation(ctx *gin.Context) (*models.
 	profile, err := server.store.GetPGIMonthlyAuthorization(ctx.Request.Context(), user.IDUser)
 	switch {
 	case errors.Is(err, repository.ErrNoPGIMonthlyProfile):
-		ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "nedovoljna ovlašćenja za mesečnu pripremu"})
+		abortAuthorization(ctx, http.StatusForbidden, "preparation_forbidden", "nedovoljna ovlašćenja za mesečnu pripremu")
 	case errors.Is(err, repository.ErrAmbiguousPGIMonthlyProfile):
-		ctx.AbortWithStatusJSON(http.StatusConflict, gin.H{"error": "više odgovarajućih profila za mesečnu pripremu"})
+		abortAuthorization(ctx, http.StatusConflict, "ambiguous_profile", "više odgovarajućih profila za mesečnu pripremu")
 	case authorizationStoreUnavailable(err):
-		authInfrastructureError(ctx, "PGI monthly authorization lookup")
+		abortAuthorizationUnavailable(ctx, "PGI monthly authorization lookup")
 		ctx.Abort()
 	case err != nil || profile == nil || profile.IDUser != user.IDUser:
 		log.Print("PGI monthly authorization lookup failed")
-		ctx.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "neuspešna provera ovlašćenja"})
+		abortAuthorization(ctx, http.StatusInternalServerError, "internal_error", "neuspešna provera ovlašćenja")
 	default:
 		return profile, true
 	}

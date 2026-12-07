@@ -18,23 +18,23 @@ import (
 func (server *Server) authorizeUser(ctx *gin.Context, requiredRole string) (*models.AuthUser, bool) {
 	payload, ok := authenticatedUser(ctx)
 	if !ok || payload.IDUser <= 0 {
-		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
+		abortAuthorization(ctx, http.StatusUnauthorized, "unauthenticated", "nevažeća autentifikacija")
 		return nil, false
 	}
 
 	user, err := server.store.GetAuthUserByID(ctx.Request.Context(), payload.IDUser)
 	if rejectedUser(err) {
-		ctx.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "nevažeća autentifikacija"})
+		abortAuthorization(ctx, http.StatusUnauthorized, "unauthenticated", "nevažeća autentifikacija")
 		return nil, false
 	}
 	if authorizationStoreUnavailable(err) {
-		authInfrastructureError(ctx, "authorization user lookup")
+		abortAuthorizationUnavailable(ctx, "authorization user lookup")
 		ctx.Abort()
 		return nil, false
 	}
 	if err != nil || user == nil || user.IDUser != payload.IDUser {
 		log.Print("authorization central user lookup failed")
-		ctx.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "neuspešna provera ovlašćenja"})
+		abortAuthorization(ctx, http.StatusInternalServerError, "internal_error", "neuspešna provera ovlašćenja")
 		return nil, false
 	}
 
@@ -46,8 +46,29 @@ func (server *Server) authorizeUser(ctx *gin.Context, requiredRole string) (*mod
 			return user, true
 		}
 	}
-	ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "nedovoljna ovlašćenja"})
+	abortAuthorization(ctx, http.StatusForbidden, "preparation_forbidden", "nedovoljna ovlašćenja")
 	return nil, false
+}
+
+func preparationSaveAuthorizationCodes(ctx *gin.Context) bool {
+	return ctx.FullPath() == preparationSavePath && ctx.Request.Method == http.MethodPost ||
+		ctx.FullPath() == preparationEventTypesPath && ctx.Request.Method == http.MethodGet
+}
+
+func abortAuthorization(ctx *gin.Context, status int, code, legacyMessage string) {
+	if preparationSaveAuthorizationCodes(ctx) {
+		ctx.AbortWithStatusJSON(status, gin.H{"code": code})
+		return
+	}
+	ctx.AbortWithStatusJSON(status, gin.H{"error": legacyMessage})
+}
+
+func abortAuthorizationUnavailable(ctx *gin.Context, operation string) {
+	if preparationSaveAuthorizationCodes(ctx) {
+		abortAuthorization(ctx, http.StatusServiceUnavailable, "service_unavailable", "")
+		return
+	}
+	authInfrastructureError(ctx, operation)
 }
 
 func authorizationStoreUnavailable(err error) bool {

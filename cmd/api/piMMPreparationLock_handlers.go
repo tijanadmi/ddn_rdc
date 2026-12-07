@@ -26,9 +26,9 @@ const (
 
 var lockURLEscape = regexp.MustCompile(`%[0-9a-fA-F]{2}`)
 
-func isCanonicalPreparationLockPath(requestPath string) bool {
+func isCanonicalProtectedPreparationPath(requestPath string) bool {
 	switch requestPath {
-	case preparationLockPath, preparationLockPath + "/heartbeat", preparationLockPath + "/release":
+	case preparationLockPath, preparationLockPath + "/heartbeat", preparationLockPath + "/release", preparationSavePath, preparationEventTypesPath:
 		return true
 	default:
 		return false
@@ -55,10 +55,15 @@ func suspiciousLockURL(value string, matches func(string) bool) bool {
 	}
 }
 
-func resemblesPreparationLockPath(value string) bool {
+func resemblesProtectedPreparationPath(value string) bool {
 	normalized := strings.ToLower(strings.ReplaceAll(value, `\`, "/"))
-	return strings.HasPrefix(normalized, preparationLockPath) ||
-		strings.HasPrefix(path.Clean(normalized), preparationLockPath)
+	clean := path.Clean(normalized)
+	for _, prefix := range []string{preparationLockPath, preparationSavePath, preparationEventTypesPath} {
+		if strings.HasPrefix(normalized, prefix) || strings.HasPrefix(clean, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func containsLockTokenQuery(value string) bool {
@@ -82,14 +87,14 @@ func rejectPreparationLockURL(w http.ResponseWriter, status int, code string) {
 // the original URL. net/http parses RequestURI into Path, RawPath and RawQuery.
 // EscapedPath uses the original escaping when available. Only the literal
 // canonical spelling is routed, even if decoding would recover a valid route.
-func protectPreparationLockRequests(next http.Handler) http.Handler {
+func protectPreparationRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isCanonicalPreparationLockPath(r.URL.Path) && r.URL.EscapedPath() == r.URL.Path {
+		if isCanonicalProtectedPreparationPath(r.URL.Path) && r.URL.EscapedPath() == r.URL.Path {
 			w.Header().Set("Cache-Control", "no-store")
 			next.ServeHTTP(w, r)
 			return
 		}
-		if suspiciousLockURL(r.URL.EscapedPath(), resemblesPreparationLockPath) {
+		if suspiciousLockURL(r.URL.EscapedPath(), resemblesProtectedPreparationPath) {
 			rejectPreparationLockURL(w, http.StatusBadRequest, string(repository.PreparationInvalidInput))
 			return
 		}
@@ -107,7 +112,7 @@ func preparationRecovery() gin.HandlerFunc {
 		ctx.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": repository.PreparationInternal})
 	})
 	return func(ctx *gin.Context) {
-		if isCanonicalPreparationLockPath(ctx.Request.URL.Path) {
+		if isCanonicalProtectedPreparationPath(ctx.Request.URL.Path) {
 			ctx.Writer.Header().Set("Cache-Control", "no-store")
 			recoverLock(ctx)
 			return
@@ -119,7 +124,7 @@ func preparationRecovery() gin.HandlerFunc {
 func preparationAccessLogger() gin.HandlerFunc {
 	access := gin.Logger()
 	return func(ctx *gin.Context) {
-		if !isCanonicalPreparationLockPath(ctx.Request.URL.Path) {
+		if !isCanonicalProtectedPreparationPath(ctx.Request.URL.Path) {
 			access(ctx)
 		}
 	}
