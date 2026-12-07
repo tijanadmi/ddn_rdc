@@ -88,3 +88,24 @@ Skripta proverava i zaključava samo namenske redove pre brisanja. Proverava ist
 ## Provere koje predstoje
 
 Kompajliranje i izvršavanje skripti na EMSDB19CTEST, rezultat T4_MRC_ZA_DAN posle kreiranja i puna provera view-ova na pripremljenim podacima čekaju odobrenje i proveru na poslovnom računaru. Ne menjati šifarnike, grantove ni view-ove radi testa. Neaktivna vrsta događaja, prava komisije koja menja samo sopstveni izbor i nepoznat ishod commit-a ostaju izolovani scenariji. U B.4.3 i B.4.4 koriste se stvarni save, istorija, optimistički konflikt i batch rollback.
+
+## Repository test 91.5.B.4.3
+
+Na poslovnom računaru, iz korena backend repozitorijuma, koristiti postojeći junski fixture i sačuvati izlaz pokretanja:
+
+```powershell
+$env:TIS_ORACLE_TEST = '1'
+$env:TIS_ORACLE_TEST_PREP_SAVE = '1'
+$env:TIS_ORACLE_TEST_PREP_SAVE_REPOSITORY = '1'
+$env:TIS_ORACLE_TEST_PREP_SAVE_HTTP = '0'
+$env:TIS_ORACLE_TEST_LOCK_TARGET = 'EMSDB19CTEST'
+$env:TIS_ORACLE_TEST_PREP_SAVE_PERIOD = '2099-06'
+$env:TIS_ORACLE_TEST_PREP_SAVE_RUN_ID = '20261207141024'
+$env:TIS_ORACLE_TEST_USERNAME = 'tijana.dmitrovic'
+go test ./repository/oraclerepo -run '^TestPiMMPreparationSaveIntegration$' -count=1 -v -timeout 3m
+$env:TIS_ORACLE_TEST = '0'
+$env:TIS_ORACLE_TEST_PREP_SAVE = '0'
+$env:TIS_ORACLE_TEST_PREP_SAVE_REPOSITORY = '0'
+```
+
+Test očekuje svež fixture. Sačuvati svaki `OPERATION|UUID` za PGI cleanup, čak i kad neki kasniji podtest padne. `UNCERTAIN_OPERATION|UUID` proveriti u obe istorijske tabele prema punim ključevima i autoru pre odluke o čišćenju. Uspešno upisani slogovi i istorija ostaju u pripremljenom junskom fixture-u. Test otpušta svoje lock-ove i pokušava da vrati direktnu Forms izmenu i nakon neuspešne provere. Pre ponavljanja testa očistiti fixture prema runbooku i kreirati novi sa novim run ID-jem. Julski fixture je rezervisan za HTTP testove.

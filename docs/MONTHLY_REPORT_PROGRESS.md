@@ -482,3 +482,19 @@ Završnim statičkim pregledom dodata je read-only transakcija za provere i pose
 Na EMSDB19CTEST prvobitni PRECHECK vratio je ORA-20850, ponieważ funkcja T4_MRC_ZA_DAN čita T4 stavke iz PI_DD za tačan DATIZV, dok rezervisani mesec pre kreiranja mora biti prazan. Provera funkcije premeštena je posle INSERT-a. Fixture po periodu sada sadrži šest PI_DDD i sedam PI_DD redova. T4 fizički red ima puni ključ zaglavlja, ID_S_VRPD 12 i ID_S_MRC 6. CREATE pre commita proverava rezultat funkcije i view-a prema nazivu RDC-a iz S_MRC. API prikaz ostaje jedna grupa i nula stavki.
 
 Jedan zajednički PL/SQL blok sa izdvojenim parametrima može da se izvrši direktno u TOAD Editoru (F9). SQL*Plus/SQLcl wrapperi dele isti blok. Manifest, recovery, cleanup, postcheck i Go helper obuhvataju svih sedam fizičkih redova. Faza ostaje otvorena za ponovni read-only preflight u TOAD-u za oba meseca i Oracle verifikaciju pripremljenih podataka nakon odobrenja DML-a.
+
+#### Formalno zatvaranje 91.5.B.4.2
+
+Na poslovnom računaru nad commitom `d7b1bce117f23ad7f8b7e33a5cd92486c04853d1` prošli su svi Go unit testovi, build, vet i git diff --check. Na EMSDB19CTEST prošao je PRECHECK za oba perioda, kao i junski CREATE pod PGI i VERIFY pod TED. Potvrđeni su `T4_MRC|RDC Beograd`, `VIEW|1|1|2`, `VIEW|2|1|1`, `VIEW|3|2|2` i `VIEW|4|1|0`.
+
+Junski fixture za repository test koristi period `2099-06`, run ID `20261207141024` i fizičke ID `1111001,1111002,1111003,1111004,1111005,1111006,1111007`. Potvrđeno je šest PI_DDD i sedam PI_DD redova. Za budući HTTP fixture period `2099-07`, run ID `20261207144808`, PRECHECK je prošao. Julski podaci još nisu kreirani. Potvrđeno je izvršavanje kroz TOAD Script Runner sa direktno zadatim parametrima u privremenoj kopiji i `SET SERVEROUTPUT ON SIZE UNLIMITED`.
+
+**91.5.B.4.2 je završena u predviđenom obimu.**
+
+### 91.5.B.4.3 — Repository Oracle integracioni test
+
+`TestPiMMPreparationSaveIntegration` koristi postojeću TED zaštitu, junski manifest i postojeće profile ZAM, VN i DV. Obuhvata SAVE za T1–T4, prava i validaciju, povezivanje fizičkih stavki, CLOB, kontrolu istorije po polju, no-op, istovremene izmene različitih komisija, zaključavanje i konflikt posle direktne izmene iz odvojene Oracle sesije. Poseban podtest koristi produkcionu transakcionu funkciju da izvrši DML, proverava podatke i istoriju unutar transakcije i zatim radi eksplicitni rollback. Izolovani testovi i dalje pokrivaju neuspešno čuvanje i nepoznat ishod commita.
+
+Test oslobađa svoje lock-ove i poništava simuliranu Forms izmenu. Uspešno commitovane fixture izmene i istorija ostaju za odobreno PGI čišćenje, uz UUID-jeve iz `OPERATION` izlaza. Oracle repository integracioni test čeka poslovni računar. HTTP integracioni testovi pripadaju 91.5.B.4.4.
+
+Lokalno su prošli Go build, vet i provera razmaka. U punom Go testu sa isključenim Oracle opt-in-om prošli su repository/oraclerepo, models, token i util. Windows Application Control blokirao je izvršavanje cmd/api i internal/testsupport/preparationsave, kao i naknadno ciljano pokretanje repository/oraclerepo nakon završne dopune testa. Oracle integracioni test nije pokretan.
