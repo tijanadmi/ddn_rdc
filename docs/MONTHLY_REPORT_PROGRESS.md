@@ -590,3 +590,11 @@ Frontend je proširen poslovnim kontrolama prema komisijskoj matrici za T1–T4.
 Odobrena je podela 91.7.E na SAVE i oporavak (E.1), analizu navigacije (E.2) i implementaciju navigacione zaštite uz odobrenje (E.3). E.1 je implementirana u React formi. SAVE koristi postojeći atomski API bez replay-a. Potvrđen commit briše poslati draft i pokreće sveže čitanje uz zadržavanje lock-a. Konflikt i nepoznat ishod zadržavaju draft i omogućavaju poređenje sa odvojeno pročitanim stanjem. Isti batch sa nepotvrđenim ishodom ostaje blokiran u otvorenoj formi. Lokalni dijalozi pokrivaju promenu tačke, perioda i završetak editovanja.
 
 91.7.E.1 je implementirana, ali neverifikovana izvršavanjem testova. Statički pregled i git diff --check prošli su. Testovi, build, vet, instalacije, serveri i Oracle skripte nisu pokretani. Go aplikativni kod i Oracle objekti nisu menjani. Razrada je u `tis_frontend/docs/MONTHLY_PREPARATION_EDITING_PLAN.md`. 91.7.E.2 nije započeta.
+
+### 91.7.E.2 — Završena analiza i odobren pravac za zaštitu navigacije
+
+Odobren je prelazak samo PGI aplikacije na data router uz isti basename, rute i URL-ove, sa useBlocker-om i opcionim PGI guard ulazima u zajedničkom layout-u i odjavi. Odobreno je „Напусти и сачекај истек“ uz potvrdu za nepotvrđeni release. Automatski keepalive release je odložen, a postojeći SAVE timeout od dva minuta ostaje do funkcionalne verifikacije. Zaštitu draft-a pri prinudnom gubitku autentifikacije treba zasebno razraditi. Nije odobren storage za draft ili token.
+
+Ciljana korekcija frontenda u 91.7.E.1 klasifikuje HTTP 408 i nečitljiv ili prekinut SAVE odgovor kao nepoznat ishod. Čitljiva potvrđena odbijanja zadržavaju postojeće kodove bez retry-ja ili replay-a. Pripremljeni su regresioni testovi. Izvršeni su samo statički pregled i git diff --check, bez lokalnog izvršavanja testova, build-a, vet-a, instalacija, servera ili Oracle skripti.
+
+Precizan postupak na poslovnom računaru je u `tis_frontend/docs/MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md`. 91.7.B–E.1 još čekaju izvršavanje testova. **91.7.E.3 je odložena do uspešne osnovne funkcionalne verifikacije i zasebnog odobrenja početka.**
