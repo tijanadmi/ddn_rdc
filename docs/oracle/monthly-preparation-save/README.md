@@ -109,3 +109,35 @@ $env:TIS_ORACLE_TEST_PREP_SAVE_REPOSITORY = '0'
 ```
 
 Test očekuje svež fixture. Sačuvati svaki `OPERATION|UUID` za PGI cleanup, čak i kad neki kasniji podtest padne. `UNCERTAIN_OPERATION|UUID` proveriti u obe istorijske tabele prema punim ključevima i autoru pre odluke o čišćenju. Uspešno upisani slogovi i istorija ostaju u pripremljenom junskom fixture-u. Test otpušta svoje lock-ove i pokušava da vrati direktnu Forms izmenu i nakon neuspešne provere. Pre ponavljanja testa očistiti fixture prema runbooku i kreirati novi sa novim run ID-jem. Julski fixture je rezervisan za HTTP testove.
+
+## HTTP test 91.5.B.4.4
+
+Na poslovnom računaru ponoviti julski PRECHECK sa periodom `2099-07` i run ID-jem `20261207144808`. Pod PGI kreirati namenski julski fixture uz odobrenje za DML i pod TED izvršiti VERIFY. Sačuvati manifest sa šest grupa i sedam fizičkih ID-jeva. Junski fixture ostaje za 91.5.B.4.5.
+
+Iz korena backend repozitorijuma, uz postojeću TED konfiguraciju za EMSDB19CTEST:
+
+```powershell
+$env:TIS_ORACLE_TEST = '1'
+$env:TIS_ORACLE_TEST_PREP_SAVE = '1'
+$env:TIS_ORACLE_TEST_PREP_SAVE_REPOSITORY = '0'
+$env:TIS_ORACLE_TEST_PREP_SAVE_HTTP = '1'
+$env:TIS_ORACLE_TEST_LOCK_TARGET = 'EMSDB19CTEST'
+$env:TIS_ORACLE_TEST_PREP_SAVE_PERIOD = '2099-07'
+$env:TIS_ORACLE_TEST_PREP_SAVE_RUN_ID = '20261207144808'
+$env:TIS_ORACLE_TEST_USERNAME = 'tijana.dmitrovic'
+
+$testLog = Join-Path $env:TEMP "prep-save-http-jul-$(Get-Date -Format yyyyMMdd-HHmmss).log"
+try {
+    go test ./cmd/api -run '^TestPiMMPreparationSaveHTTPIntegration$' -count=1 -v -timeout 3m 2>&1 |
+        Tee-Object -FilePath $testLog
+    $testExit = $LASTEXITCODE
+} finally {
+    $env:TIS_ORACLE_TEST = '0'
+    $env:TIS_ORACLE_TEST_PREP_SAVE = '0'
+    $env:TIS_ORACLE_TEST_PREP_SAVE_HTTP = '0'
+}
+Write-Host "Exit code: $testExit"
+Write-Host "Log: $testLog"
+```
+
+Uspešan test vraća kod 0, upisuje pet operacija sa ukupno osam istorijskih redova i potvrđuje odsustvo julskih lock-ova. Sačuvati `OPERATION|UUID` iz loga i nezavisno potvrditi nula slogova u PI_MM_LOCK za oba rezervisana perioda. Ako se ispiše `UNCERTAIN_OPERATION|UUID`, proveriti istoriju pre odobravanja čišćenja. Test je namenjen svežem julskom fixture-u. Potvrđene izmene i istorija ostaju u bazi do odobrenog čišćenja.

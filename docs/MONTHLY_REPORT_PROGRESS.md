@@ -498,3 +498,26 @@ Junski fixture za repository test koristi period `2099-06`, run ID `202612071410
 Test oslobađa svoje lock-ove i poništava simuliranu Forms izmenu. Uspešno commitovane fixture izmene i istorija ostaju za odobreno PGI čišćenje, uz UUID-jeve iz `OPERATION` izlaza. Oracle repository integracioni test čeka poslovni računar. HTTP integracioni testovi pripadaju 91.5.B.4.4.
 
 Lokalno su prošli Go build, vet i provera razmaka. U punom Go testu sa isključenim Oracle opt-in-om prošli su repository/oraclerepo, models, token i util. Windows Application Control blokirao je izvršavanje cmd/api i internal/testsupport/preparationsave, kao i naknadno ciljano pokretanje repository/oraclerepo nakon završne dopune testa. Oracle integracioni test nije pokretan.
+
+#### Formalno zatvaranje 91.5.B.4.3
+
+Na poslovnom računaru, nad commitom `19bdca7843b753a8ea374778ca099d6c4360e48b`, prošli su svi Go unit testovi, build, vet i git diff --check. `TestPiMMPreparationSaveIntegration` je prošao za 4,51 s, sa izlaznim kodom 0. Prošli su svi podtestovi, uključujući paralelne izmene komisija, konflikt nakon simulirane Forms izmene i rollback nakon stvarnog DML-a. Završna SQL provera PI_MM_LOCK za jun i jul 2099. vratila je nula redova. Log je sačuvan na poslovnom računaru u `C:\temp\prep-save-repository-jun-20261207-160817.log`.
+
+Junski fixture `2099-06`, run ID `20261207141024`, ostaje u bazi za kontrolisano čišćenje u 91.5.B.4.5. Sledeći potvrđeni ID_OPERACIJE pripadaju tom izvršavanju:
+
+- `3f8aa851-95b5-446c-b221-0ac21580e8f8`
+- `51579bcd-354f-4452-8747-2a4b0a273d46`
+- `484deb33-083c-4347-83b6-d4feba9796c5`
+- `a0c191f5-c116-4f9f-ac18-d0ce5696b0dc`
+- `ed274d67-05b0-48e8-b3d4-e0bd004738d0`
+- `db581eac-42c0-4ea2-9f21-7a519526ba22`
+- `e4ba4ff9-a170-40d1-b9dd-acec15c58c32`
+- `30dc1be9-7119-479c-b9c5-a085ea653069`
+
+**91.5.B.4.3 je završena.** Repository integracioni test se ne ponavlja nad izmenjenim junskim fixture-om.
+
+### 91.5.B.4.4 — HTTP Oracle integracioni test
+
+Dodat je `TestPiMMPreparationSaveHTTPIntegration` za period `2099-07`, run ID `20261207144808`. PRECHECK je potvrđen na poslovnom računaru. Pre izvršavanja testa potrebno je pripremiti julski fixture prema runbooku. Test koristi stvarni Gin router, JWT middleware sa testnim ključem, autorizaciju, lock rute i Oracle repository. Pokriva LOV bez lock-a, autorizaciju, validaciju, SAVE T1–T4, no-op, zastareli batch, istoriju i očuvanje lock-a nakon čuvanja. Završna read-only SQL provera traži nula lock redova za jul. Potvrđene SAVE operacije ostaju u fixture-u za 91.5.B.4.5. Oracle izvršavanje testa čeka poslovni računar.
+
+Lokalno su prošli Go build, vet i git diff --check. U punom Go testu sa isključenim Oracle opt-in-om prošli su models, token i util. Windows Application Control blokirao je izvršavanje cmd/api, repository/oraclerepo i internal/testsupport/preparationsave u punom pokretanju. Naknadni ciljani go test ./cmd/api -count=1 je prošao. Oracle HTTP integracioni test nije izvršen.
