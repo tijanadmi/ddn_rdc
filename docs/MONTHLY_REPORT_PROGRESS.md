@@ -308,4 +308,20 @@ Na poslovnom računaru, nakon commita `de385611db6c82615d25cf7a23988ff5a2ad701d`
 
 Tehničko ograničenje odloženog otkazivanja ostaje evidentirano. Prag od 10 s privremeno važi za prihvatljivost integracionog testa. Produkcioni odziv i oporavak obavezno ponovo proceniti pre produkcije.
 
-**Faza 91.4.B je završena.** Sledeća faza je **91.4.C – Implementacija HTTP handlera i ruta za zaključavanje mesečne pripreme**. Implementacija 91.4.C čeka poseban zahtev.
+**Faza 91.4.B je završena.** Sledeća faza je **91.4.C – Implementacija HTTP handlera i ruta za zaključavanje mesečne pripreme**.
+
+## 91.4.C – Završna HTTP verifikacija
+
+Na poslovnom računaru proverena je implementacija iz commita `9a467935ace7b5ce37f03c0fb3e9c040e11e8a39`. Svi izolovani HTTP testovi prošli su bez Oracle konekcije.
+
+| Testni skup | PASS |
+| --- | ---: |
+| `TestPiMMPreparationLockRoutes` | 33 |
+| `TestPiMMPreparationLockRepositoryErrors` | 15 |
+| `TestPiMMPreparationLockProtectedURLs` | 19 |
+| `TestPiMMPreparationLockCORS` | 8 |
+| **Ukupno** | **75** |
+
+Prošli su i `go test ./... -count=1` za sve pakete, `go build ./...` i `go vet ./...`. Potvrđeni su status, acquire, heartbeat i release, autorizacija, validacija, mapiranje grešaka, zaštita tokena i CORS preflight. [Usvojeni HTTP ugovor](MONTHLY_REPORT_SPECIFICATION.md#http-ugovor-za-zaključavanje)
+
+**Faza 91.4.C je završena.** Sledeća faza je **91.4.D – Integraciono testiranje HTTP endpointa sa stvarnom Oracle bazom** i čeka poseban zahtev. Pre produkcije ostaju otvorene ponovna procena odloženog Oracle otkazivanja i provera zaštite poverljivih podataka u logovima eventualnog reverse proxy-ja.

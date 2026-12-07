@@ -66,9 +66,38 @@ Context timeout pokreće otkazivanje, ali ne garantuje trenutni prekid Oracle op
 
 Originalni Oracle integracioni test koristi context timeout od 1 s. Cilj je ukupni odziv do 4 s, a prekoračenje cilja se evidentira kao upozorenje. Odziv preko 10 s je neuspeh testa. Watchdog na 12 s oslobađa blokirajuću transakciju. Testni proces pokretati sa `-timeout=60s`. Deset sekundi je privremeni kriterijum prihvatljivosti integracionog testa, a ne garantovani maksimalni odziv produkcione aplikacije. Pre produkcije obavezno ponovo proceniti odziv i oporavak pri konkurentnim zahtevima.
 
-Budući HTTP sloj vraća uspešan acquire samo posle potvrđenog commit-a. Ne uvoditi automatsko ponavljanje acquire zahteva, uključujući slučaj nepoznatog ishoda. Frontend sprečava višestruko slanje zahteva za početak izmena, prikazuje stanje čekanja i daje odgovarajuću poruku pri neuspehu. Pre produkcije razmotriti HTTP timeout i oporavak nakon neuspešnog zahteva, uključujući proveru stanja zaključavanja. [Rezultati dijagnostike](MONTHLY_REPORT_PROGRESS.md#914b16d--odluka-posle-oracle-dijagnostike)
+HTTP sloj vraća uspešan acquire samo posle potvrđenog commit-a. Ne uvoditi automatsko ponavljanje acquire zahteva, uključujući slučaj nepoznatog ishoda. Frontend sprečava višestruko slanje zahteva za početak izmena, prikazuje stanje čekanja i daje odgovarajuću poruku pri neuspehu. Pre produkcije razmotriti HTTP timeout i oporavak nakon neuspešnog zahteva, uključujući proveru stanja zaključavanja. [Rezultati dijagnostike](MONTHLY_REPORT_PROGRESS.md#914b16d--odluka-posle-oracle-dijagnostike)
 
 Faza 91.4.B je završena nakon uspešnog izvršavanja korigovanog Oracle testa na EMSDB19CTEST pod nalogom TED. Izmerenih 6,0077528 s uz rok context-a od 1 s dalo je očekivano upozorenje preko 4 s. Sve funkcionalne i bezbednosne asercije su prošle. Sledeća faza je 91.4.C – implementacija HTTP handlera i ruta za zaključavanje mesečne pripreme. [Završni rezultati](MONTHLY_REPORT_PROGRESS.md#završna-verifikacija-i-zatvaranje-914b)
+
+### HTTP ugovor za zaključavanje
+
+Sve četiri rute su u JWT grupi. GET, acquire i heartbeat koriste `authorizePGIMonthlyPreparation`. Release koristi `authorizeUser(ctx, "")`, pa aktivni centralni korisnik može osloboditi sopstveni lock i nakon gubitka PGI role ili profila. Identitet i komisija dolaze sa servera. Jedno zaključavanje obuhvata sve tačke za mesec i komisiju.
+
+| Metod i ruta | Zahtev | Uspešan odgovor |
+| --- | --- | --- |
+| GET `/mesecni/priprema/lock` | Query `year` i `month` | 200, status za komisiju korisnika, uz isteklo zaključavanje prikazano kao slobodno |
+| POST `/mesecni/priprema/lock` | JSON `year` i `month` | 201, status i `lockToken` posle potvrđenog commita |
+| PUT `/mesecni/priprema/lock/heartbeat` | JSON `year`, `month` i `lockToken` | 200, obnovljeni status postojećeg aktivnog zaključavanja |
+| POST `/mesecni/priprema/lock/release` | JSON `year`, `month` i `lockToken` | 204, prazno telo, uključujući ponovljeni release |
+
+Status sadrži `period` sa `year` i `month`, `locked`, `owner` sa `fullName` i `expiresInSeconds`. Za slobodan period `owner` i `expiresInSeconds` su `null`. GET i heartbeat ne vraćaju token, interne identifikatore vlasnika ni identitet browser taba.
+
+Mesec je ceo broj od 1 do 12, a godina od 1 do 9999, uz isključen decembar 9999. GET zahteva tačno po jednu vrednost za oba parametra. Mutation rute prihvataju samo `application/json` i odbijaju query parametre, nepoznata, nedostajuća i duplirana polja, neispravan JSON i dodatni sadržaj posle objekta. Ulazni token ima tačno 32 heksadecimalna znaka. Klijent ne zadaje korisnika, profil, komisiju ili tačku.
+
+| HTTP | Javni kod ili odgovor |
+| --- | --- |
+| 400 | `invalid_request` |
+| 401 | Postojeći autentifikacioni odgovor za neautentifikovanog ili neaktivnog korisnika |
+| 403 | `preparation_forbidden` ili postojeći autorizacioni odgovor |
+| 409 | `lock_occupied`, `lock_invalid_or_expired`, `ambiguous_profile` ili `lock_busy`. Autorizacioni resolver zadržava postojeći odgovor za višeznačan profil. |
+| 503 | `service_unavailable` ili postojeći odgovor za nedostupnost pri autorizaciji |
+| 500 | `internal_error` ili postojeći odgovor za internu grešku autorizacije |
+| 500 / 503 | `lock_commit_failed`, uz 503 kada repository grešku klasifikuje kao privremenu |
+
+Svi odgovori lock ruta imaju `Cache-Control: no-store`. Kanonske rute izostavljene su iz Gin access loga, a recovery ne ispisuje sadržaj zahteva ili panike. Pre Gin rutiranja, zasnovano na `EscapedPath()`, nestandardne lock putanje se odbijaju bez preusmeravanja. Dodatno dekodiranje samo klasifikuje zahtev i ne menja putanju. Ograničeno je na osam slojeva i 16 KiB po vrednosti kojoj je potrebno dodatno dekodiranje. Prekoračenja se odbijaju. Naziv `lockToken` u query parametrima, uključujući enkodirane varijante, proverava se i nezavisno od putanje. Sumnjivi zahtevi se odbijaju pre Gin logovanja i dobijaju `no-store`. Postojeća CORS politika ostaje na snazi.
+
+Zaštita obuhvata aplikativni HTTP sloj. Pre produkcije proveriti logove eventualnog reverse proxy-ja i ponovo proceniti odloženo otkazivanje Oracle operacije. Faza 91.4.C je završena na osnovu izolovanih HTTP i kompletnih Go provera. Sledeća je 91.4.D za HTTP integraciju sa stvarnom Oracle bazom. [Rezultati provera](MONTHLY_REPORT_PROGRESS.md#914c--završna-http-verifikacija)
 
 ### Transakcije, konkurentnost i istorija
 
