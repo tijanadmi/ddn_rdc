@@ -379,7 +379,7 @@ Save proverava NULL i EMPTY_CLOB u Oracle-u i koristi `DBMS_LOB.COMPARE` za nepr
 
 Izolovani testovi pokrivaju matricu prava, validaciju vrednosti i identifikatora, duplikate, T3 uslov, no-op, konflikt, istoriju, rollback i nepoznat ishod commita. Ciljani testovi i kompletan `go test ./... -count=1`, `go build ./...` i `go vet ./...` prošli su lokalno sa isključenim Oracle testovima. Oracle DML nije pokretan. U sledećem koraku, uz posebno odobrenje, proveriti oba istorijska CLOB polja za NULL, EMPTY_CLOB, razmak i tekst duži od 4000 bajtova sa ćirilicom i latinicom. Proveriti očuvanje TEKST pri drugim izmenama, atomsku istoriju i rollback, paralelne izmene dve komisije, konflikt istog polja i zadržavanje lock-a. Naknadna potvrda fizičkog tipa ID_OPERACIJE evidentirana je u 91.5.B.2.1.
 
-Repository korak čeka pregled i Oracle integracionu verifikaciju. HTTP, frontend i prikaz istorije ostaju van obima.
+**91.5.B.2 je završena u predviđenom obimu implementacije i izolovanih repository provera.** Oracle DML integraciona verifikacija pripada 91.5.B.4.
 
 ## 91.5.B.2.1 – Očuvanje stanja TEKST i završni pregled repository sloja
 
@@ -393,7 +393,7 @@ Pregled koda potvrdio je autorizaciju, CHECK_LOCK, zaključavanje po doslednom r
 
 Izolovani testovi su prošireni na sva stanja CLOB-a kroz T1–T4, odsutan sadržaj u CONTENT stanju, Unicode preko 4000 bajtova, JSON i grupnu konzistentnost. `go build ./...`, `go vet ./...` i `git diff --check` prošli su. Ciljani testovi su kompajlirani. Windows Application Control blokirao je izvršavanje njihovog binarnog fajla, kao i izvršavanje paketa `cmd/api` i `repository/oraclerepo` u punom testu. `models`, `token` i `util` prošli su. Oracle integracioni testovi nisu pokretani.
 
-Predložena Oracle provera čitanja je poređenje GET izlaza sa SQL indikatorom stanja nad oba view-a za NULL, EMPTY_CLOB i pun Unicode CLOB, uključujući ponovljene redove iste grupe. Posebno odobriti DML proveru prelaska sa NULL i EMPTY_CLOB na sadržaj i proveriti fizičke vrednosti istorije, očuvanje teksta pri promeni drugih polja, ciljane konkurentne upise, T3 pripadnost, rollback i zadržavanje lock-a posle čuvanja.
+Predložena Oracle provera čitanja je poređenje GET izlaza sa SQL indikatorom stanja nad oba view-a za NULL, EMPTY_CLOB i pun Unicode CLOB, uključujući ponovljene redove iste grupe. **91.5.B.2.1 je završena u predviđenom obimu.** Read-only rezultati za korekciju GET čitanja evidentirani su u 91.5.B.2.2.
 
 ## 91.5.B.2.2 – Read-only Oracle provera čitanja TEKST
 
@@ -405,4 +405,27 @@ SQL nad PI_DDD nezavisno utvrđuje NULL i dužinu CLOB-a. GET proverava broj sta
 
 Lokalno su prošli `go test ./cmd/api -count=1`, `go build ./...`, `go vet ./...` i `git diff --check`. Windows Application Control blokirao je repository test u zasebnom i punom pokretanju. Ostali testirani paketi prošli su u završnom punom pokretanju.
 
-Oracle test čeka izvršavanje na poslovnom računaru. Nisu izvršene Oracle mutacije. Rezultati Oracle čitanja i dostupnost pojedinačnih istorijskih uzoraka ostaju nepotvrđeni do tog izvršavanja. Faza 91.5.B.3 čeka potvrdu rezultata.
+### Završni rezultati na poslovnom računaru
+
+Implementacija je preneta commitom `2bdeea0` — `Implement monthly preparation save repository and CLOB verification`.
+
+| Provera | Rezultat |
+| --- | --- |
+| `go test ./repository/oraclerepo -count=1` | PASS |
+| `go test ./cmd/api -count=1` | PASS |
+| `go test ./... -count=1` | PASS |
+| `go build ./...` | PASS |
+| `go vet ./...` | PASS |
+| `git diff --check` | PASS, uz poznato LF/CRLF upozorenje za `go.mod` |
+
+Read-only `TestGetPiMMPreparationCLOBIntegration` prošao je nad **EMSDB19CTEST** pod nalogom **TED** za **17,48 s**, sa **21 PASS, 3 SKIP i 0 FAIL**.
+
+| Preskočeni scenario | Razlog |
+| --- | --- |
+| `T1/EMPTY_CLOB` | Nije pronađen odgovarajući postojeći događaj. Scenario ostaje pojedinačno nepotvrđen. |
+| `T3/over_4000_bytes` | Nije pronađen odgovarajući postojeći događaj. Scenario ostaje pojedinačno nepotvrđen. |
+| `T4/group_with_multiple_items` | Provera nije primenljiva jer T4 nema detaljne stavke. |
+
+Dva nepotvrđena slučaja ne blokiraju nastavak razvoja, jer je zajednička CLOB logika uspešno proverena na ostalim tačkama. **91.5.B.2.2 je završena u predviđenom read-only obimu.**
+
+Stvarno čuvanje podataka, upis istorije, optimistički konflikti, transakcioni rollback i ostali Oracle DML scenariji još nisu integraciono verifikovani. Provere ostaju za **91.5.B.4**. Implementacija **91.5.B.3** čeka poseban zahtev.
