@@ -578,3 +578,9 @@ Izvršeni su statički pregled i git diff --check. Zbog privremenog ograničenja
 Odobren je izuzetak za nastavak statičke implementacije pre verifikacije 91.7.B. Frontend 91.7.C je implementiran u postojećoj formi, sa statusom vlasnika, eksplicitnim acquire-om, svežim čitanjem pre editovanja, memorijskim tokenom, heartbeat-om na 30 sekundi i eksplicitnim release-om. Prelaz T1–T4 zadržava lease, dok promena meseca ili godine zahteva završetak prethodne sesije. Nepotvrđen i izgubljen lease blokiraju editovanje. SAVE dugme je onemogućeno do implementacije tog toka.
 
 91.7.B i 91.7.C ostaju neverifikovane izvršavanjem testova. Pripremljeni su izolovani lifecycle testovi bez novih zavisnosti, a lokalno su izvršeni samo statički pregled i git diff --check. Node, npm i Go testovi, build, vet, instalacije, serveri i Oracle provere nisu pokretani. Detalji i rizici su u `tis_frontend/docs/MONTHLY_PREPARATION_EDITING_PLAN.md`. 91.7.D nije započeta.
+
+### 91.7.D — Poslovne kontrole i lokalni draft
+
+Frontend je proširen poslovnim kontrolama prema komisijskoj matrici za T1–T4. Grupni izbor aktivne komisije uređuje se u panelu komisija, a ostala dozvoljena polja u panelu detalja. Prikaz razlikuje izvorne, sirove i efektivne vrednosti, koristi LOV i dopušta reset korekcije na NULL. Lokalni draft čuva sirove originale preko refetch-a i prikazuje lokalne izmene bez upisa. Promena tačke sa draft-om zahteva potvrdu odbacivanja, završetak sesije prvo zahteva potvrđeno odbacivanje, a reload i zatvaranje taba mogu prikazati browser upozorenje. SAVE i potpuna navigaciona zaštita ostaju za 91.7.E.
+
+91.7.B–D su implementirane, ali još neverifikovane izvršavanjem testova. Za 91.7.D izvršeni su samo statički pregled i git diff --check. Testovi, build, vet, instalacije, serveri i Oracle provere nisu pokretani. Go poslovni kod, Oracle objekti i routing nisu menjani. Detalji su u `tis_frontend/docs/MONTHLY_PREPARATION_EDITING_PLAN.md`. 91.7.E nije započeta.
