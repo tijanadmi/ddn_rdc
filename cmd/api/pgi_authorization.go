@@ -18,6 +18,9 @@ func (server *Server) authorizePGIMonthlyPreparation(ctx *gin.Context) (*models.
 	}
 
 	profile, err := server.store.GetPGIMonthlyAuthorization(ctx.Request.Context(), user.IDUser)
+	if stopCanceledPreparationRead(ctx) {
+		return nil, false
+	}
 	switch {
 	case errors.Is(err, repository.ErrNoPGIMonthlyProfile):
 		abortAuthorization(ctx, http.StatusForbidden, "preparation_forbidden", "nedovoljna ovlašćenja za mesečnu pripremu")

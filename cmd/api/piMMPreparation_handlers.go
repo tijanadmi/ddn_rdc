@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
@@ -80,6 +82,19 @@ func preparationQueryInt(query url.Values, key string, maxValue int) int {
 	return value
 }
 
+func stopCanceledPreparationRead(ctx *gin.Context) bool {
+	if ctx.Request.Method != http.MethodGet || !errors.Is(ctx.Request.Context().Err(), context.Canceled) {
+		return false
+	}
+	switch ctx.FullPath() {
+	case "/mesecni/priprema", "/mesecni/priprema/komisije", "/mesecni/priprema/lock", "/mesecni/priprema/vrste-dogadjaja":
+		ctx.Abort()
+		return true
+	default:
+		return false
+	}
+}
+
 func (server *Server) getPiMMPreparation(ctx *gin.Context) {
 	query, err := url.ParseQuery(ctx.Request.URL.RawQuery)
 	month := preparationQueryInt(query, "month", 12)
@@ -95,6 +110,9 @@ func (server *Server) getPiMMPreparation(ctx *gin.Context) {
 		return
 	}
 	result, err := server.store.GetPiMMPreparation(ctx.Request.Context(), year, month, tipd)
+	if stopCanceledPreparationRead(ctx) {
+		return
+	}
 	if err != nil {
 		if authorizationStoreUnavailable(err) {
 			authInfrastructureError(ctx, "PGI monthly preparation read")

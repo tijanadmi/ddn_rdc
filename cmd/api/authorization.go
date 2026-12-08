@@ -23,6 +23,9 @@ func (server *Server) authorizeUser(ctx *gin.Context, requiredRole string) (*mod
 	}
 
 	user, err := server.store.GetAuthUserByID(ctx.Request.Context(), payload.IDUser)
+	if stopCanceledPreparationRead(ctx) {
+		return nil, false
+	}
 	if rejectedUser(err) {
 		abortAuthorization(ctx, http.StatusUnauthorized, "unauthenticated", "nevažeća autentifikacija")
 		return nil, false

@@ -76,6 +76,9 @@ func (server *Server) listPiMMPreparationEventTypes(ctx *gin.Context) {
 		return
 	}
 	types, err := server.store.ListPiMMPreparationEventTypes(ctx.Request.Context(), tipd)
+	if stopCanceledPreparationRead(ctx) {
+		return
+	}
 	if err != nil {
 		respondPreparationSaveError(ctx, err)
 		return

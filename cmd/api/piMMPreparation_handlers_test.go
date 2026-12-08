@@ -50,7 +50,7 @@ func TestPiMMPreparationRoutes(t *testing.T) {
 	for _, tc := range []struct {
 		name, path                      string
 		status                          int
-		noToken                         bool
+		noToken, cancelRead             bool
 		accountErr, profileErr, readErr error
 		result                          models.PreparationResult
 		args                            [3]int
@@ -80,6 +80,7 @@ func TestPiMMPreparationRoutes(t *testing.T) {
 		{name: "no profile", path: route + parameters, status: 403, profileErr: repository.ErrNoPGIMonthlyProfile},
 		{name: "ambiguous", path: route + parameters, status: 409, profileErr: repository.ErrAmbiguousPGIMonthlyProfile},
 		{name: "unavailable", path: route + parameters, status: 503, args: [3]int{2020, 3, 1}, readErr: wrappedUnavailable},
+		{name: "canceled read", path: route + parameters, status: 200, args: [3]int{2020, 3, 1}, cancelRead: true, readErr: errors.New("private Oracle error")},
 		{name: "internal", path: route + parameters, status: 500, args: [3]int{2020, 3, 1}, readErr: errors.New("private error"), result: models.PreparationResult{Events: []models.PreparationEvent{event}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,6 +103,9 @@ func TestPiMMPreparationRoutes(t *testing.T) {
 					reads++
 					require.Same(t, requestContext, ctx)
 					require.Equal(t, tc.args, [3]int{year, month, tipd})
+					if tc.cancelRead {
+						cancel()
+					}
 					return tc.result, tc.readErr
 				},
 			}
@@ -130,6 +134,8 @@ func TestPiMMPreparationRoutes(t *testing.T) {
 				return
 			}
 			switch tc.name {
+			case "canceled read":
+				require.Empty(t, body)
 			case "commission":
 				require.JSONEq(t, `{"aktivnaKomisija":`+commission+`,"podrzaneTacke":[1,2,3,4]}`, body)
 			case "empty":

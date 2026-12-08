@@ -239,6 +239,9 @@ func (server *Server) getPiMMPreparationLock(ctx *gin.Context) {
 		return
 	}
 	status, err := server.store.GetPiMMPreparationLock(ctx.Request.Context(), period, *profile)
+	if stopCanceledPreparationRead(ctx) {
+		return
+	}
 	if err != nil {
 		respondPreparationLockError(ctx, err)
 		return
