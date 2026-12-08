@@ -138,6 +138,13 @@ func TestAuthenticationFlow(t *testing.T) {
 	renewed, err := maker.VerifyToken(rec.Result().Cookies()[0].Value, token.Access)
 	require.NoError(t, err)
 	require.Equal(t, []string{"DDN"}, renewed.Role)
+	var refreshResponse struct {
+		Message   string    `json:"message"`
+		ExpiresAt time.Time `json:"access_token_expires_at"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refreshResponse))
+	require.Equal(t, "Tokens refreshed", refreshResponse.Message)
+	require.True(t, renewed.ExpiredAt.Equal(refreshResponse.ExpiresAt))
 
 	for _, denied := range []error{sql.ErrNoRows, repository.ErrInactiveUser, repository.ErrAmbiguousUser} {
 		storeErr = denied

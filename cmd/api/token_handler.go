@@ -30,9 +30,10 @@ func (server *Server) renewAccessToken(ctx *gin.Context) {
 		authInfrastructureError(ctx, "refresh user lookup")
 		return
 	}
-	if _, _, err := server.issueAuthCookies(ctx, user); err != nil {
+	_, access, err := server.issueAuthCookies(ctx, user)
+	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "neuspešno izdavanje tokena"})
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{"message": "Tokens refreshed"})
+	ctx.JSON(http.StatusOK, gin.H{"message": "Tokens refreshed", "access_token_expires_at": access.ExpiredAt})
 }
