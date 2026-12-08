@@ -598,3 +598,13 @@ Odobren je prelazak samo PGI aplikacije na data router uz isti basename, rute i 
 Ciljana korekcija frontenda u 91.7.E.1 klasifikuje HTTP 408 i nečitljiv ili prekinut SAVE odgovor kao nepoznat ishod. Čitljiva potvrđena odbijanja zadržavaju postojeće kodove bez retry-ja ili replay-a. Pripremljeni su regresioni testovi. Izvršeni su samo statički pregled i git diff --check, bez lokalnog izvršavanja testova, build-a, vet-a, instalacija, servera ili Oracle skripti.
 
 Precizan postupak na poslovnom računaru je u `tis_frontend/docs/MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md`. 91.7.B–E.1 još čekaju izvršavanje testova. **91.7.E.3 je odložena do uspešne osnovne funkcionalne verifikacije i zasebnog odobrenja početka.**
+
+## 91.7.F — Korekcije nakon funkcionalne provere 08.12.2026.
+
+Frontend c8a402a i backend b46e217 provereni su na poslovnom računaru. Prošla su 34 frontend testa, PGI build i kompletne Go provere. ZAM je potvrdio T1–T4, grupni i višeredni SAVE, NULL/razmak/EMPTY_CLOB, dugačak CLOB, 409 konflikt sa atomarnim odbijanjem i očuvanje draft-a. Očišćen je prethodni julski fixture sa 21 istorijskim redom iz devet operacija. Završna provera osnovnih, istorijskih i lock slogova dala je nula redova.
+
+F.1 daje aditivni access_token_expires_at u odgovoru za osvežavanje cookie autentifikacije. PGI koristi koordinisani refresh pre mutation zahteva i kontrolisanu obnovu heartbeat-a. SAVE, acquire i release zadržavaju jedan pokušaj po akciji. U F.2 otkazani PGI GET se zaustavlja bez internog 500, dok timeout i stvarne greške zadržavaju postojeći tok. F.3 zadržava pet minuta i heartbeat na 30 sekundi. Oracle objekti i konfiguracija zaključavanja ostaju u postojećoj verziji.
+
+Lokalno su prošli Go build, vet i diff --check. Kompletan Go paket testova ostaje za ponavljanje na poslovnom računaru zbog Windows Application Control blokade pojedinih testnih izvršnih fajlova. Oracle integracioni opt-in je bio isključen. Frontend Node testovi i PGI/portal build prošli su, uz uobičajeno PGI upozorenje o veličini paketa.
+
+F.4 obuhvata inline editore i doterivanje režima izmene. F.5 vodi objedinjenu verifikaciju u frontend dokumentu docs/MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md, sa svežim julskim fixture-om i novom listom operacija. Funkcionalne provere ovih korekcija na EMSDB19CTEST još predstoje. 91.7 i pretprodukcijska pitanja ostaju otvoreni. E.3 ostaje odložena.
