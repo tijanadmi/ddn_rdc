@@ -608,3 +608,11 @@ F.1 daje aditivni access_token_expires_at u odgovoru za osvežavanje cookie aute
 Lokalno su prošli Go build, vet i diff --check. Kompletan Go paket testova ostaje za ponavljanje na poslovnom računaru zbog Windows Application Control blokade pojedinih testnih izvršnih fajlova. Oracle integracioni opt-in je bio isključen. Frontend Node testovi i PGI/portal build prošli su, uz uobičajeno PGI upozorenje o veličini paketa.
 
 F.4 obuhvata inline editore i doterivanje režima izmene. F.5 vodi objedinjenu verifikaciju u frontend dokumentu docs/MONTHLY_PREPARATION_FRONTEND_TEST_GUIDE.md, sa svežim julskim fixture-om i novom listom operacija. Funkcionalne provere ovih korekcija na EMSDB19CTEST još predstoje. 91.7 i pretprodukcijska pitanja ostaju otvoreni. E.3 ostaje odložena.
+
+## 91.7 — Funkcionalna provera 09.12.2026.
+
+Potvrđeni su isti lock kroz T1–T4, blokada drugog taba, paralelni ZAM/DV upis različitih polja iste stavke i nezavisni release. Potvrđeni su višestruki refresh uz očuvan nacrt, kratki prekid mreže, istek i eksplicitni reacquire, Forms konflikt pre SAVE-a i eksplicitni SAVE nakon zadržavanja izmene. Provereni su ZAM T1–T3 i CLOB preko 4000 znakova, DV trajanje/vrsta/napomena/izbor, NULL reset bez izmene originala, istorija, navigacija uz Ostani i Odbaci i potvrda čuvanja.
+
+DEF-05 je ručno korigovan u frontendu 5341a2f. Preostale grane evidentirane su u frontend vodiču. DEF-06 čeka odluku za 24:00 na T1 i maksimum T2. Backend poslovna pravila i API ugovori ostaju isti.
+
+Namerno je zadržan fixture 2099-07, RUN_ID 20261209094239, sa 6 događaja, 7 stavki (1111022–1111028), 9 WEB operacija i 20 istorijskih zapisa. Na kraju testiranja nije bilo aktivnih zaključavanja. Lease ostaje pet minuta uz heartbeat na 30 sekundi. 91.7 ostaje otvorena, a E.3 odložena.
