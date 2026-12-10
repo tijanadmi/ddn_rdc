@@ -122,7 +122,15 @@ func validPreparationSaveValue(field models.PreparationSaveField, value *string,
 			return false
 		}
 		value, _ := strconv.Atoi(last)
-		return (tipd == 3 && value <= 23) || ((tipd == 1 || tipd == 2) && value <= 59)
+		switch tipd {
+		case 1:
+			hours, _ := strconv.Atoi(first)
+			return len(first) == 2 && value <= 59 && (hours < 24 || (hours == 24 && value == 0))
+		case 2:
+			return value <= 59
+		case 3:
+			return value <= 23
+		}
 	}
 	return false
 }

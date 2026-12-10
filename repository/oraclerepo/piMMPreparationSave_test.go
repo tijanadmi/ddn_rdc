@@ -70,7 +70,7 @@ func TestPreparationSaveValues(t *testing.T) {
 		{models.PreparationSaveT4Description, saveString(strings.Repeat("x", 255)), 4, true},
 		{models.PreparationSaveT4Description, saveString(strings.Repeat("x", 256)), 4, false},
 		{choice, nil, 1, true}, {choice, saveString(" "), 1, false}, {choice, saveString("0"), 1, true}, {choice, saveString("1"), 1, true},
-		{duration, saveString("99999:59"), 1, true}, {duration, saveString("999999:59"), 2, false},
+		{duration, saveString("99999:59"), 2, true}, {duration, saveString("999999:59"), 2, false},
 		{duration, saveString("99999:60"), 2, false}, {duration, saveString("2:1"), 2, false},
 		{duration, saveString("1085:23"), 3, true}, {duration, saveString("1085:24"), 3, false},
 		{duration, nil, 3, true}, {models.PreparationSaveEventType, saveString("5e3"), 1, false},
@@ -367,4 +367,24 @@ func TestPreparationSaveEventTypeLOV(t *testing.T) {
 	require.Equal(t, []models.PreparationEventType{{ID: "9999999999999999999", Sifra: "X", Naziv: "Type"}}, result)
 	_, err = repo.ListPiMMPreparationEventTypes(context.Background(), 4)
 	requireSaveCode(t, err, repository.PreparationSaveInvalidRequest)
+}
+
+func TestPreparationSaveDurationLimits(t *testing.T) {
+	for _, tc := range []struct {
+		point   int
+		valid   []string
+		invalid []string
+	}{
+		{1, []string{"00:00", "01:30", "23:59", "24:00"}, []string{"1:30", "024:00", "00001:30", "01:3", "24:01", "25:59", "10:60"}},
+		{2, []string{"24:01", "29:57", "99:59", "120:15", "99999:59"}, []string{"10:60", "100000:00"}},
+		{3, []string{"00:23", "35:12", "99999:23"}, []string{"00:24", "123456:12"}},
+	} {
+		require.True(t, validPreparationSaveValue(models.PreparationSaveDuration, nil, tc.point), "T%d: NULL", tc.point)
+		for _, value := range tc.valid {
+			require.True(t, validPreparationSaveValue(models.PreparationSaveDuration, &value, tc.point), "T%d: %s", tc.point, value)
+		}
+		for _, value := range tc.invalid {
+			require.False(t, validPreparationSaveValue(models.PreparationSaveDuration, &value, tc.point), "T%d: %s", tc.point, value)
+		}
+	}
 }

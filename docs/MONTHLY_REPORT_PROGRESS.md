@@ -616,3 +616,11 @@ Potvrđeni su isti lock kroz T1–T4, blokada drugog taba, paralelni ZAM/DV upis
 DEF-05 je ručno korigovan u frontendu 5341a2f. Preostale grane evidentirane su u frontend vodiču. DEF-06 čeka odluku za 24:00 na T1 i maksimum T2. Backend poslovna pravila i API ugovori ostaju isti.
 
 Namerno je zadržan fixture 2099-07, RUN_ID 20261209094239, sa 6 događaja, 7 stavki (1111022–1111028), 9 WEB operacija i 20 istorijskih zapisa. Na kraju testiranja nije bilo aktivnih zaključavanja. Lease ostaje pet minuta uz heartbeat na 30 sekundi. 91.7 ostaje otvorena, a E.3 odložena.
+
+## 91.7 — Provere 10.12.2026. i DEF-06
+
+Na poslovnom računaru prošli su frontend regresija 43/43, interceptor 8/8 sa Chromium integracijom, production build 5/5, backend testovi bez Oracle opt-in-a, build i vet i UI kontrolna lista 6/6.
+
+Sve stvarne SQL provere interceptora su prošle. A nije upisao podatke ili istoriju. B je upisao tačno jednom bez dupliranja posle oporavka. C je zadržao zaključavanje do eksplicitnog RELEASE-a. D je uklonio zaključavanje, a ponovljeni RELEASE je prošao bez neželjenih posledica. Postojeći fixture ostaje za naredne provere.
+
+Backend i frontend sada usklađeno primenjuju DEF-06. T1 zahteva tačno pet ASCII znakova u formatu HH:MM i ograničen je na 24:00 uključivo. T2 prihvata legitimna trajanja preko 24 sata, uključujući 29:57, sa minutima 00–59. T3 dozvoljava sate 00–23 u formatu DD:HH. Zadržani su osmobajtni limit i NULL reset. Funkcionalne provere novih granica i UI korekcija zakazane su za 11.12.2026. prema frontend vodiču. E.3 ostaje odložena.
