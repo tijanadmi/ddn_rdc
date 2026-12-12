@@ -624,3 +624,19 @@ Na poslovnom računaru prošli su frontend regresija 43/43, interceptor 8/8 sa C
 Sve stvarne SQL provere interceptora su prošle. A nije upisao podatke ili istoriju. B je upisao tačno jednom bez dupliranja posle oporavka. C je zadržao zaključavanje do eksplicitnog RELEASE-a. D je uklonio zaključavanje, a ponovljeni RELEASE je prošao bez neželjenih posledica. Postojeći fixture ostaje za naredne provere.
 
 Backend i frontend sada usklađeno primenjuju DEF-06. T1 zahteva tačno pet ASCII znakova u formatu HH:MM i ograničen je na 24:00 uključivo. T2 prihvata legitimna trajanja preko 24 sata, uključujući 29:57, sa minutima 00–59. T3 dozvoljava sate 00–23 u formatu DD:HH. Zadržani su osmobajtni limit i NULL reset. Funkcionalne provere novih granica i UI korekcija zakazane su za 11.12.2026. prema frontend vodiču. E.3 ostaje odložena.
+
+## 91.7.G.1 — Резултати 09–11.12.2026. и преостали рад
+
+Пословни рачунар 11.12.2026: frontend 44/44, interceptor 8/8 са Chromium-ом, build свих пет апликација, go test ./... -count=1 (укључујући cmd/api, без Oracle opt-in тестова), build, vet и diff check су PASS. Детаљни функционални резултати и статуси непроверених грана су у frontend водичу, одељак 15. DEF01, DEF05 и DEF06 потврђени су у тестираним гранама. DEF02 и DEF04 нису репродуковани у последњој провери. Variation упозорење није уочено. UI13 и UI14 остају отворени.
+
+Потврђени су A–D interceptor сценарији без аутоматског replay-а или лажне потврде, са опоравком чувања и експлицитним поновним ослобађањем. Поновљени A/C 11.12. су визуелно PASS. Потврђене су DV/VN границе трајања кроз 40 провера, шест чувања и додатни VN NULL reset, без преписивања између комисија.
+
+Fixture 2099-07 / RUN_ID 20261209094239: пре чишћења 6 PI_DDD, 7 PI_DD, 10 PI_DDD_HIST, 33 PI_DD_HIST, 0 PI_MM_LOCK и 29 UUID-јева. Први покушај је одбијен као unexpected history због привременог VN мапирања (ID_USER=4, ID_KOR=92, ID_S_KOM=3) за четири TRAJ_VNO реда 45–48. Након локално одобреног изузетка за конкретан период, RUN_ID, идентитет и четири проверене операције, CLEANUP је потврдио HISTORY|10|33 и COMMITTED|CLEANUP. ТЕД POSTCHECK је потврдио HISTORY|0|0 и CLEAN|0|0|0|0|0. Уклоњено је 56 редова. Изворно DV мапирање је враћено и проверено. Поновни CLEANUP није потребан. Изузетак није трајна дозвола.
+
+Предлог TEST01 је одобрење по конкретном UUID-ју, тројном идентитету, периоду и RUN_ID-ју, уз све досадашње провере. TEST02 предлаже реалистичне T3 интервале у будућем fixture-у уз непромењене кључеве и бројеве. Оба предлога чекају G.2. Правила дневног Forms израчунавања су одвојено забележена у MONTHLY_REPORT_ANALYSIS.md.
+
+## 91.7.G.2 — циљане корекције и припрема следећег тестног циклуса
+
+TEST01 уводи посебно одобрење CLEANUP-а за тачно наведене комбинације периода, RUN_ID-а, UUID-а и идентитета аутора. TEST02 прилагођава будуће T3 fixture-е за јун и јул и проверава датуме и оригинално трајање у SQL-у и Go инвентару. Претходни audit припада завршеном циклусу. Вредности, пример параметара и поступак су у Oracle runbook-у. Oracle извршавање је NOT RUN. Навигациона фаза E.3 остаје одложена.
+
+Локалне провере G.2: Go тестови свих пакета прошли су са искљученим Oracle opt-in опцијама у завршном пролазу. Претходни пролаз је био BLOCKED за cmd/api због Windows Application Control-а. Build, vet и статичка провера fixture скрипти и wrapper-а су PASS. Провера PL/SQL компилације и извршавања, негативних CLEANUP сценарија и излаза UZMI_DAT_DEO на EMSDB19CTEST остаје NOT RUN.

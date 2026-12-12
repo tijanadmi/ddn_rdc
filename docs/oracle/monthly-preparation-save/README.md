@@ -4,7 +4,7 @@ Jun 2099 je rezervisan za repository paket, jul 2099 za HTTP paket. Svaki period
 
 ## Pokretanje kroz TOAD Editor (F9)
 
-Otvoriti `fixture.sql` na odgovarajućoj Oracle konekciji. Uključiti **DBMS Output** za tu sesiju. Obeležiti blok od `DECLARE` do završnog `END;`, bez samostalne kose crte `/`, pa pritisnuti **F9 (Execute Statement)**. U dijalogu za bind promenljive uneti sledeće vrednosti. Ako TOAD konfiguracija ne nudi unos bindova u PL/SQL-u, u privremenom tabu zameniti samo desne strane šest deklaracija na vrhu bloka SQL literalima, na primer `:= 'PRECHECK';` ili `:= NULL;`. Ne čuvati popunjene vrednosti u repozitorijumu.
+Otvoriti `fixture.sql` na odgovarajućoj Oracle konekciji. Uključiti **DBMS Output** za tu sesiju. Obeležiti blok od `DECLARE` do završnog `END;`, bez samostalne kose crte `/`, pa pritisnuti **F9 (Execute Statement)**. U dijalogu za bind promenljive uneti sledeće vrednosti. Ako TOAD konfiguracija ne nudi unos bindova u PL/SQL-u, u privremenom tabu zameniti samo desne strane sedam deklaracija na vrhu bloka SQL literalima, na primer `:= 'PRECHECK';` ili `:= NULL;`. Ne čuvati popunjene vrednosti u repozitorijumu.
 
 | Bind | Vrednost |
 | --- | --- |
@@ -14,6 +14,7 @@ Otvoriti `fixture.sql` na odgovarajućoj Oracle konekciji. Uključiti **DBMS Out
 | `fixture_approve` | SQL `NULL` za read-only operacije, `CREATE_TEST_FIXTURE` ili `CLEANUP_TEST_FIXTURE` za odgovarajuću odobrenu izmenu |
 | `fixture_item_ids` | SQL `NULL` osim za CLEANUP i POSTCHECK, kada se unosi sedam fizičkih ID-jeva iz manifesta odvojenih zarezom |
 | `fixture_operations` | SQL `NULL` osim za CLEANUP sa potvrđenim save operacijama, kada se unose odobreni UUID-jevi odvojeni zarezom |
+| `fixture_history_exceptions` | SQL `NULL` osim za posebno odobren CLEANUP. Format zapisa: `PERIOD\|RUN_ID\|UUID\|ID_USER\|ID_KOR\|ID_S_KOM`. Više zapisa razdvojiti zarezom. |
 
 PRECHECK, VERIFY, RECOVER i POSTCHECK otvaraju read-only transakciju. Blok završava transakciju i vraća grešku TOAD-u ako provera padne. `.sql` wrapperi za SQL*Plus/SQLcl i dalje koriste isti blok. Pri njihovom korišćenju `fixture_item_ids` deklarisati kao `VARCHAR2(139)`.
 
@@ -158,7 +159,7 @@ Redosled brojeva je PI_DDD, PI_DD, PI_DDD_HIST, PI_DD_HIST, PI_MM_LOCK. Junski b
 
 ### 2. Dva odvojena CLEANUP izvršavanja pod PGI
 
-Za svaki mesec otvoriti novu namensku PGI sesiju. Napraviti privremenu lokalnu kopiju [fixture.sql](fixture.sql), iznad `DECLARE` dodati `SET SERVEROUTPUT ON SIZE UNLIMITED`, a prvih šest deklaracija zameniti odgovarajućim blokom ispod. Ostatak skripte i završni `/` ostaviti iz originala. Pokrenuti kroz TOAD Script Runner (F5), po jednu kopiju i jedan period. Skripta sama proverava šest parametara sesije, potvrđuje ključeve i UUID listu i upravlja commit-om ili rollback-om. Sačuvati izlaz junskog čišćenja sa `HISTORY|11|8` i `COMMITTED|CLEANUP` pre pokretanja julskog. Za jul očekivati `HISTORY|6|2` i `COMMITTED|CLEANUP`. Ako dođe do greške ili marker nedostaje, zaustaviti postupak i proveriti stanje čitanjem pre bilo kakvog ponavljanja.
+Za svaki mesec otvoriti novu namensku PGI sesiju. Napraviti privremenu lokalnu kopiju [fixture.sql](fixture.sql), iznad `DECLARE` dodati `SET SERVEROUTPUT ON SIZE UNLIMITED`, a prvih sedam deklaracija zameniti odgovarajućim blokom ispod. Ostatak skripte i završni `/` ostaviti iz originala. Pokrenuti kroz TOAD Script Runner (F5), po jednu kopiju i jedan period. Skripta sama proverava šest parametara sesije, potvrđuje ključeve i UUID listu i upravlja commit-om ili rollback-om. Sačuvati izlaz junskog čišćenja sa `HISTORY|11|8` i `COMMITTED|CLEANUP` pre pokretanja julskog. Za jul očekivati `HISTORY|6|2` i `COMMITTED|CLEANUP`. Ako dođe do greške ili marker nedostaje, zaustaviti postupak i proveriti stanje čitanjem pre bilo kakvog ponavljanja.
 
 **Jun 2099**
 
@@ -170,6 +171,7 @@ Za svaki mesec otvoriti novu namensku PGI sesiju. Napraviti privremenu lokalnu k
     item_ids_input CONSTANT VARCHAR2(139) := '1111001,1111002,1111003,1111004,1111005,1111006,1111007';
     operations_input CONSTANT VARCHAR2(4000) :=
         '3f8aa851-95b5-446c-b221-0ac21580e8f8,51579bcd-354f-4452-8747-2a4b0a273d46,484deb33-083c-4347-83b6-d4feba9796c5,a0c191f5-c116-4f9f-ac18-d0ce5696b0dc,ed274d67-05b0-48e8-b3d4-e0bd004738d0,db581eac-42c0-4ea2-9f21-7a519526ba22,e4ba4ff9-a170-40d1-b9dd-acec15c58c32,30dc1be9-7119-479c-b9c5-a085ea653069';
+    exceptions_input CONSTANT VARCHAR2(4000) := NULL;
 ```
 
 **Jul 2099**
@@ -182,11 +184,12 @@ Za svaki mesec otvoriti novu namensku PGI sesiju. Napraviti privremenu lokalnu k
     item_ids_input CONSTANT VARCHAR2(139) := '1111008,1111009,1111010,1111011,1111012,1111013,1111014';
     operations_input CONSTANT VARCHAR2(4000) :=
         '7dcc4c29-4fd1-46f9-95a7-752d5f224033,5c6b8929-af2d-41ff-b74b-b49cbbdec52f,123a642d-25a3-4114-ba36-a246127689f6,dd8b0a43-eae1-4281-abfb-dc3ca90f5a70,7f05b259-fbc8-429d-a270-7fb843c09fc4';
+    exceptions_input CONSTANT VARCHAR2(4000) := NULL;
 ```
 
 ### 3. POSTCHECK i nezavisna završna verifikacija
 
-1. Pod PGI ponoviti isti postupak sa svežim privremenim kopijama `fixture.sql`, jednom za jun i jednom za jul. Zadržati iste `period_input`, `run_id_input` i `item_ids_input`. Postaviti `action_name := 'POSTCHECK'`, `approval_input := NULL` i `operations_input := NULL`, uz nepromenjene tipove deklaracija. Očekivati `CLEAN|0|0|0|0|0` za oba meseca.
+1. Pod PGI ponoviti isti postupak sa svežim privremenim kopijama `fixture.sql`, jednom za jun i jednom za jul. Zadržati iste `period_input`, `run_id_input` i `item_ids_input`. Postaviti `action_name := 'POSTCHECK'`, `approval_input := NULL` i `operations_input := NULL` i `exceptions_input := NULL`, uz nepromenjene tipove deklaracija. Očekivati `CLEAN|0|0|0|0|0` za oba meseca.
 2. U novoj PGI sesiji i nezavisnoj TED sesiji pokrenuti `audit-cleanup.sql` kroz F5 iz privremene kopije sa `audit_mode := 'AFTER'`. Provera čita oba perioda, svih 14 fizičkih ID-jeva i svih 13 UUID-jeva u obe istorijske tabele. U svakoj sesiji očekivati `AUDIT|AFTER|2099-06|0|0|0|0|0` i `AUDIT|AFTER|2099-07|0|0|0|0|0`, zatim `AUDIT_PASS|AFTER|PGI` odnosno `AUDIT_PASS|AFTER|TED`.
 3. Sačuvati BEFORE izlaz, dva CLEANUP izlaza, oba POSTCHECK izlaza i oba nezavisna AFTER izlaza. Ne pokretati testove čuvanja nakon čišćenja radi potvrde praznog inventara.
 
@@ -214,3 +217,35 @@ BEFORE je potvrdio pune ključeve grupa, svih 14 fizičkih ID-jeva, oznake DATPR
 Kontrolisanim čišćenjem uklonjena su **53 testna sloga**. Uklonjeno je 12 iz PI_DDD, 14 iz PI_DD, 17 iz PI_DDD_HIST i 10 iz PI_DD_HIST. AFTER je u svakoj sesiji potvrdio `AUDIT|AFTER|2099-06|0|0|0|0|0` i `AUDIT|AFTER|2099-07|0|0|0|0|0`, uz `AUDIT_PASS|AFTER|PGI` i `AUDIT_PASS|AFTER|TED`. Potvrđeno je odsustvo osnovnih, istorijskih i lock slogova, uključujući svih 14 fizičkih ID-jeva i svih 13 operacionih UUID-jeva.
 
 **91.5.B.4.5 i kompletna faza 91.5 su završene.** Očišćeni periodi ostaju prazni. Za eventualnu novu integracionu proveru potreban je novi namenski fixture i novi run ID prema ovom postupku. Ranija pretprodukcijska pitanja i ograničenja ostaju evidentirana. Sledeća faza je **91.7 – Implementacija editovanja React forme**. [Projektni napredak](../../MONTHLY_REPORT_PROGRESS.md#formalno-zatvaranje-faze-915)
+
+
+## Budući ciklusi posle 91.7.G.2
+
+Pre novog CLEANUP-a proveriti novi manifest kroz nezavisni read-only inventar po punim ključevima, fizičkim ID-jevima i UUID-jevima. Za svaku operaciju potvrditi tačnog autora i da sve istorijske stavke te operacije pripadaju fixture-u. Privremeni VN profil iz završenog julskog ciklusa bio je razlog za uvođenje izuzetaka. Odobrenje važi samo za konkretni novi ciklus. Istorijski audit i njegovi manifesti ostaju evidencija svog ciklusa.
+
+Potpuno sintetički primer parametara, samo za prikaz formata:
+
+```sql
+action_name CONSTANT VARCHAR2(12) := 'CLEANUP';
+period_input CONSTANT VARCHAR2(7) := '2099-07';
+run_id_input CONSTANT VARCHAR2(14) := '20261212091500';
+approval_input CONSTANT VARCHAR2(40) := 'CLEANUP_TEST_FIXTURE_WITH_IDENTITIES';
+item_ids_input CONSTANT VARCHAR2(139) := '9000001,9000002,9000003,9000004,9000005,9000006,9000007';
+operations_input CONSTANT VARCHAR2(4000) := '11111111-2222-4333-8444-555555555555';
+exceptions_input CONSTANT VARCHAR2(4000) := '2099-07|20261212091500|11111111-2222-4333-8444-555555555555|101|202|3';
+```
+
+Bez izuzetaka koristiti `CLEANUP_TEST_FIXTURE` i `exceptions_input := NULL`. Za POSTCHECK obe liste operacija i izuzetaka postaviti na NULL. Ne pokretati čišćenje ako identitet nedostaje ili odstupa. Prvo proveriti sve slogove te operacije, pa odobriti jedan tačan identitet po UUID-u. Skripta odbija duplikate, pogrešan period ili run ID, izuzetak koji nije na listi operacija, identitet koji odstupa i izuzetak bez odgovarajućeg istorijskog sloga.
+
+| Period | ID1 | VREPOC | VREZAV | TRAJ | T3 vidljiv |
+| --- | --- | --- | --- | --- | --- |
+| 2099-06 | 93 | 14.06.2099. 05:04 | 15.06.2099. 07:04 | 01:02 | Da |
+| 2099-06 | 94 | 29.06.2099. 00:00 | NULL | 02:00 | Da |
+| 2099-06 | 95 | 19.06.2099. 00:00 | NULL | 02:00 | Ne |
+| 2099-07 | 93 | 14.07.2099. 05:04 | 15.07.2099. 07:04 | 01:02 | Da |
+| 2099-07 | 94 | 30.07.2099. 00:00 | NULL | 02:00 | Da |
+| 2099-07 | 95 | 19.07.2099. 00:00 | NULL | 02:00 | Ne |
+
+Vremena su do sekunde, `:00`. CREATE proverava trajanje pre prvog DML-a preko `PGI.PI_TRAJANJE.UZMI_DAT_DEO` u formatu DC. Otvorenim događajima računa do ponoći posle datuma izveštaja. Ako poziv ili rezultat odstupa, zaustaviti ciklus i proveriti instalirani potpis i izlaz funkcije. Izvršavanje ove nove putanje nad Oracle bazom još nije provereno.
+
+Pri prvoj odobrenoj Oracle proveri nad novim fixture-om uporediti inventar pre i posle svakog negativnog scenarija. Proveriti redom pogrešan format, nedostajuću komponentu, duplirani UUID, pogrešan period ili run ID, UUID izvan liste operacija, pogrešan trojni identitet i pravilno formatiran ali neiskorišćen izuzetak. Očekuje se odbijanje bez COMMITTED markera i identičan inventar. Zatim potvrditi odgovarajući CLEANUP i nezavisni POSTCHECK. Završeni istorijski ciklusi služe samo kao evidencija.

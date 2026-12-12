@@ -6,4 +6,6 @@ SET VERIFY OFF
 SET AUTOCOMMIT OFF
 VARIABLE fixture_action VARCHAR2(12)
 EXEC :fixture_action := 'VERIFY'
+VARIABLE fixture_history_exceptions VARCHAR2(4000)
+EXEC :fixture_history_exceptions := NULL
 @@fixture.sql

@@ -6,4 +6,5 @@ SET VERIFY OFF
 SET AUTOCOMMIT OFF
 VARIABLE fixture_action VARCHAR2(12)
 EXEC :fixture_action := 'CLEANUP'
+-- Caller must declare fixture_history_exceptions VARCHAR2(4000) and set it to NULL or the approved manifest.
 @@fixture.sql

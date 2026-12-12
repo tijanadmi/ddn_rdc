@@ -80,3 +80,39 @@ func TestFixtureItemsIncludesPhysicalT4SupportRow(t *testing.T) {
 		t.Fatal("physical T4 support row must preserve NULL VREPOC and ID2")
 	}
 }
+
+func TestFixtureT3Times(t *testing.T) {
+	for _, tc := range []struct{ period, penultimate, last string }{
+		{"2099-06", "29", "30"},
+		{"2099-07", "30", "31"},
+	} {
+		t.Run(tc.period, func(t *testing.T) {
+			groups := []Group{
+				{tc.period + "-05T08:12:01", 1, "91"},
+				{tc.period + "-10T08:12:02", 2, "92"},
+				{tc.period + "-15T08:12:03", 3, "93"},
+				{tc.period + "-" + tc.last + "T08:12:04", 3, "94"},
+				{tc.period + "-20T08:12:05", 3, "95"},
+				{tc.period + "-25T08:12:06", 4, "96"},
+			}
+			items := fixtureItems(groups)
+			for i, want := range []struct{ start, end, duration string }{
+				{tc.period + "-14T05:04:00", tc.period + "-15T07:04:00", "01:02"},
+				{tc.period + "-" + tc.penultimate + "T00:00:00", "", "02:00"},
+				{tc.period + "-19T00:00:00", "", "02:00"},
+			} {
+				item := items[i+3]
+				if item.Start == nil || *item.Start != want.start || item.duration == nil || *item.duration != want.duration {
+					t.Errorf("incorrect start or duration for group %s", item.Group.ID1)
+				}
+				if want.end == "" {
+					if item.end != nil {
+						t.Errorf("group %s must be open", item.Group.ID1)
+					}
+				} else if item.end == nil || *item.end != want.end {
+					t.Errorf("incorrect end for group %s", item.Group.ID1)
+				}
+			}
+		})
+	}
+}

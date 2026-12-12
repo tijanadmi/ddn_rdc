@@ -65,3 +65,19 @@ Faza 91.4.C završena je nakon prolaza svih 75 izolovanih HTTP podtestova i komp
 Svih 11 provera faze 91.4.D prošlo je. Manuelne HTTP provere potvrdile su status, acquire, ponovni acquire, heartbeat, odbijanje pogrešnog tokena, release i idempotentnost. Automatizovani test na poslovnom računaru 7.12.2026. potvrdio je da različiti korisnici iste komisije ne mogu istovremeno zaključati isti mesec i da različite komisije mogu držati nezavisna zaključavanja. Nezavisna SQL kontrola za januar–maj 2099. vratila je nula redova. Oracle Forms i dalje radi mimo web zaključavanja, pa faza čuvanja mora proveriti originalne vrednosti polja koja menja.
 
 Faze 91.4.D i 91.4.E su završene, čime je zatvorena faza 91.4. Sledeća je 91.5 – čuvanje izmena i istorija promena, nakon usaglašavanja specifikacije. [Završni rezultati](MONTHLY_REPORT_PROGRESS.md#914d--http-integracija-sa-oracle-testnom-bazom)
+
+## DOC01 — Утврђена правила оригиналног дневног Oracle Forms извештаја
+
+Ово је евиденција до сада прегледаних правила за будући дневни извештај. Тела процедура dat_dog и poc_zav нису анализирана. Потврђено је њихово позивање у наведеним гранама.
+
+| Тачка | Правила оригиналног Forms-а |
+|---|---|
+| T1 | Позивају се dat_dog и poc_zav. TRAJ користи UZMI_DAT_DEO са CM, TRAJ1 са DC. Кад VREZAV није унет, ZAV_PP, TRAJ и TRAJ1 постављају се на NULL. |
+| T2 | ZAV_PP може бити NULL или P. Уз VREZAV користе се dat_dog и poc_zav. TRAJ користи UZMI_DAT_DEO са CM. У прегледаним PRE-INSERT и PRE-UPDATE тригерима није утврђено експлицитно ресетовање трајања без VREZAV. |
+| T3 | TRUNC(VREPOC) је пре дана извештаја. Ако постоји VREZAV, крај је најмање дан после почетка и TRAJ се рачуна до VREZAV. За отворен догађај рачуна се до TRUNC(датум извештаја + 1). Користи се UZMI_DAT_DEO са DC. |
+
+PGI.PI_TRAJANJE.UZMI_DAT_DEO користи интервал између timestamp вредности. CM даје укупан број сати и двоцифрене минуте. DC даје укупан број дана и двоцифрене сате. Неисправни улази могу дати NULL. На историјским подацима за новембар 2020. потврђени су отворени догађаји са попуњеним оригиналним трајањем. Месечна припрема приказује ту вредност.
+
+Ручна месечна корекција примењује засебна правила DEF06. Она не мења изворно трајање и не позива прерачун дневног Forms извештаја. Одступање старог T3 fixture-а је питање тестних података.
+
+У 91.7.G.2 будући T3 fixture-и прате описано правило Forms-а. Група 93 траје 01:02, а обе отворене групе 02:00 до поноћи после датума извештаја. Видљиве су групе 93 и 94. CREATE проверава резултат функције пре DML-а. Ово је провера fixture-а. Апликација наставља да приказује постојеће трајање из базе.

@@ -154,6 +154,8 @@ type Item struct {
 	ID       string  `json:"id_pi_dd"`
 	Start    *string `json:"vrepoc"`
 	DetailID *string `json:"id2"`
+	end      *string
+	duration *string
 }
 
 type Manifest struct {
@@ -174,6 +176,24 @@ func fixtureItems(groups []Group) []Item {
 		if item.Group.Point != 4 {
 			start := item.Group.DatIzv[:10] + fmt.Sprintf("T05:%02d:00", i+1)
 			item.Start = &start
+		}
+		if item.Group.Point == 3 {
+			report, err := time.Parse(dateTimeLayout, item.Group.DatIzv)
+			if err != nil {
+				panic("invalid generated fixture group date")
+			}
+			reportDay := report.Truncate(24 * time.Hour)
+			start := reportDay.AddDate(0, 0, -1)
+			duration := "02:00"
+			if item.Group.ID1 == "93" {
+				start = start.Add(5*time.Hour + 4*time.Minute)
+				end := reportDay.Add(7*time.Hour + 4*time.Minute).Format(dateTimeLayout)
+				item.end = &end
+				duration = "01:02"
+			}
+			startText := start.Format(dateTimeLayout)
+			item.Start = &startText
+			item.duration = &duration
 		}
 		if i == 1 {
 			detail := "2"
@@ -245,7 +265,8 @@ func ReadManifest(ctx context.Context, db Queryer, cfg Config) (*Manifest, error
    WHERE DATIZV = TO_DATE(:1,`+sqlDateTime+`) AND ID_S_TIPD = :2 AND ID1 = TO_NUMBER(:3)
    AND DATPRI = TO_DATE(:4,'YYYYMMDDHH24MISS') AND DECODE(VREPOC, TO_DATE(:5,`+sqlDateTime+`), 1, 0) = 1
    AND DECODE(ID2, TO_NUMBER(:6), 1, 0) = 1
-   AND (ID_S_TIPD <> 4 OR (ID_S_VRPD = 12 AND ID_S_MRC = 6))`, group.DatIzv, group.Point, group.ID1, cfg.RunID, item.Start, item.DetailID).Scan(&count, &physicalID)
+   AND (ID_S_TIPD <> 3 OR (DECODE(VREZAV, TO_DATE(:7, `+sqlDateTime+`), 1, 0) = 1 AND TRAJ = :8))
+   AND (ID_S_TIPD <> 4 OR (ID_S_VRPD = 12 AND ID_S_MRC = 6))`, group.DatIzv, group.Point, group.ID1, cfg.RunID, item.Start, item.DetailID, item.end, item.duration).Scan(&count, &physicalID)
 		if err != nil || count != 1 || !physicalID.Valid {
 			return nil, fmt.Errorf("save fixture item %d ownership check failed", i+1)
 		}

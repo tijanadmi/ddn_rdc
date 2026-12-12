@@ -1,11 +1,13 @@
 DECLARE
-    -- TOAD F9 inputs: supply these six binds in the Variables dialog.
+    -- TOAD F9 inputs: supply these seven binds in the Variables dialog.
     action_name CONSTANT VARCHAR2(12) := :fixture_action;
     period_input CONSTANT VARCHAR2(7) := :fixture_period;
     run_id_input CONSTANT VARCHAR2(14) := :fixture_run_id;
     approval_input CONSTANT VARCHAR2(40) := :fixture_approve;
     item_ids_input CONSTANT VARCHAR2(139) := :fixture_item_ids;
     operations_input CONSTANT VARCHAR2(4000) := :fixture_operations;
+    exceptions_input CONSTANT VARCHAR2(4000) := :fixture_history_exceptions;
+    uuid_pattern CONSTANT VARCHAR2(80) := '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}';
     group_total CONSTANT PLS_INTEGER := 6;
     item_total CONSTANT PLS_INTEGER := 7;
     month_start DATE;
@@ -24,6 +26,13 @@ DECLARE
     TYPE history_rowids IS TABLE OF UROWID INDEX BY PLS_INTEGER;
     report_date dates;
     starts_at dates;
+    ends_at dates;
+    duration_until dates;
+    durations operation_ids;
+    calculated_duration VARCHAR2(128);
+    TYPE exception_record IS RECORD (user_id NUMBER, kor_id NUMBER, kom_id NUMBER, seen BOOLEAN);
+    TYPE exception_map IS TABLE OF exception_record INDEX BY VARCHAR2(36);
+    approved_identities exception_map;
     points numbers;
     item_group numbers;
     physical_id numbers;
@@ -66,6 +75,7 @@ DECLARE
             WHERE DATIZV = report_date(item_group(i)) AND ID_S_TIPD = points(item_group(i))
               AND ID1 = 90+item_group(i) AND DATPRI = stamp
               AND DECODE(VREPOC, starts_at(i), 1, 0) = 1
+              AND (ID_S_TIPD <> 3 OR (DECODE(VREZAV, ends_at(i), 1, 0) = 1 AND TRAJ = durations(i)))
               AND DECODE(ID2, detail_no(i), 1, 0) = 1
               AND (ID_S_TIPD <> 4 OR (ID_S_VRPD = 12 AND ID_S_MRC = 6));
             demand(n = 1, 'item ownership');
@@ -92,6 +102,25 @@ DECLARE
         DBMS_OUTPUT.PUT_LINE('T4_MRC|' || expected_mrc);
         DBMS_OUTPUT.PUT_LINE('VIEW|4|1|0');
     END;
+    PROCEDURE parse_exceptions IS
+        entry VARCHAR2(200);
+        operation_id VARCHAR2(36);
+    BEGIN
+        FOR i IN 1..REGEXP_COUNT(exceptions_input, ',')+1 LOOP
+            entry := REGEXP_SUBSTR(exceptions_input, '[^,]+', 1, i);
+            demand(REGEXP_LIKE(entry, '^2099-(06|07)\|[0-9]{14}\|' || uuid_pattern ||
+                '(\|[1-9][0-9]{0,18}){2}\|[1-8]$', 'c'), 'invalid identity exception');
+            demand(REGEXP_SUBSTR(entry, '[^|]+', 1, 1) = period_input
+                AND REGEXP_SUBSTR(entry, '[^|]+', 1, 2) = run_id_input, 'exception scope');
+            operation_id := REGEXP_SUBSTR(entry, '[^|]+', 1, 3);
+            demand(INSTR(',' || operations_input || ',', ',' || operation_id || ',') > 0
+                AND NOT approved_identities.EXISTS(operation_id), 'exception operation not listed or duplicated');
+            approved_identities(operation_id).user_id := TO_NUMBER(REGEXP_SUBSTR(entry, '[^|]+', 1, 4));
+            approved_identities(operation_id).kor_id := TO_NUMBER(REGEXP_SUBSTR(entry, '[^|]+', 1, 5));
+            approved_identities(operation_id).kom_id := TO_NUMBER(REGEXP_SUBSTR(entry, '[^|]+', 1, 6));
+            approved_identities(operation_id).seen := FALSE;
+        END LOOP;
+    END;
     PROCEDURE histories(remove_rows BOOLEAN) IS
         group_rows history_rowids;
         item_rows history_rowids;
@@ -99,6 +128,7 @@ DECLARE
         item_operations operation_ids;
         group_date DATE;
         group_point NUMBER;
+        exception_id VARCHAR2(36);
     BEGIN
         -- Inspect every history row before issuing any delete.
         FOR i IN 1..item_total LOOP
@@ -118,11 +148,18 @@ DECLARE
             ) LOOP
                 demand(remove_rows AND h.izvor = 'WEB' AND h.tip_akcije = 'U'
                     AND REGEXP_LIKE(h.id_operacije, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')
-                    AND INSTR(',' || operations_input || ',', ',' || h.id_operacije || ',') > 0
-                    AND ((h.id_user = 1 AND h.id_kor = 311 AND h.id_s_kom = 2)
+                    AND INSTR(',' || operations_input || ',', ',' || h.id_operacije || ',') > 0, 'unexpected history');
+                IF approved_identities.EXISTS(h.id_operacije) THEN
+                    demand(h.id_user = approved_identities(h.id_operacije).user_id
+                        AND h.id_kor = approved_identities(h.id_operacije).kor_id
+                        AND h.id_s_kom = approved_identities(h.id_operacije).kom_id, 'history identity exception mismatch');
+                    approved_identities(h.id_operacije).seen := TRUE;
+                ELSE
+                    demand((h.id_user = 1 AND h.id_kor = 311 AND h.id_s_kom = 2)
                       OR (h.id_user = 3 AND h.id_kor = 288 AND h.id_s_kom = 2)
                       OR (h.id_user = 2 AND h.id_kor = 92 AND h.id_s_kom = 3)
-                      OR (h.id_user = 4 AND h.id_kor = 10 AND h.id_s_kom = 4)), 'unexpected history');
+                      OR (h.id_user = 4 AND h.id_kor = 10 AND h.id_s_kom = 4), 'unexpected history identity');
+                END IF;
                 IF h.group_row = 1 THEN
                     group_rows(group_rows.COUNT+1) := h.history_row;
                     group_operations(group_rows.COUNT) := h.id_operacije;
@@ -134,6 +171,11 @@ DECLARE
             END LOOP;
         END LOOP;
         IF remove_rows THEN
+            exception_id := approved_identities.FIRST;
+            WHILE exception_id IS NOT NULL LOOP
+                demand(approved_identities(exception_id).seen, 'unused history identity exception');
+                exception_id := approved_identities.NEXT(exception_id);
+            END LOOP;
             FOR i IN 1..item_rows.COUNT LOOP
                 EXECUTE IMMEDIATE 'DELETE FROM PGI.PI_DD_HIST WHERE ROWID = :history_row AND ID_OPERACIJE = :operation_id'
                     USING item_rows(i), item_operations(i);
@@ -160,9 +202,11 @@ BEGIN
     identity('CON_NAME', 'EMSDB');
     identity('SERVICE_NAME', 'emsdb.ems.local');
     identity('SERVER_HOST', 'emsdb19ctest');
+    demand(exceptions_input IS NULL OR action_name = 'CLEANUP', 'identity exceptions require CLEANUP');
     IF action_name IN ('CREATE', 'CLEANUP') THEN
         identity('SESSION_USER', 'PGI');
-        demand(approval_input = action_name || '_TEST_FIXTURE', 'explicit approval');
+        demand(approval_input = action_name || '_TEST_FIXTURE' ||
+            CASE WHEN exceptions_input IS NOT NULL THEN '_WITH_IDENTITIES' END, 'explicit approval');
     ELSIF action_name = 'PRECHECK' THEN
         identity('SESSION_USER', 'PGI');
     ELSE
@@ -190,10 +234,24 @@ BEGIN
     FOR i IN 1..item_total-1 LOOP
         item_group(i) := GREATEST(1, i-1);
         starts_at(i) := TRUNC(report_date(item_group(i))) + (5*3600+i*60)/86400;
+        ends_at(i) := starts_at(i)+1/24;
+        durations(i) := '01:00';
         detail_no(i) := CASE WHEN i = 2 THEN 2 ELSE NULL END;
         event_type(i) := CASE points(item_group(i)) WHEN 1 THEN 47 WHEN 2 THEN 29 ELSE 51 END;
     END LOOP;
+    starts_at(4) := TRUNC(report_date(3))-1+(5*60+4)/1440;
+    ends_at(4) := TRUNC(report_date(3))+(7*60+4)/1440;
+    duration_until(4) := ends_at(4);
+    durations(4) := '01:02';
+    FOR i IN 5..6 LOOP
+        starts_at(i) := TRUNC(report_date(item_group(i)))-1;
+        ends_at(i) := NULL;
+        duration_until(i) := TRUNC(report_date(item_group(i)))+1;
+        durations(i) := '02:00';
+    END LOOP;
     item_group(item_total) := group_total;
+    ends_at(item_total) := NULL;
+    durations(item_total) := NULL;
     starts_at(item_total) := NULL;
     detail_no(item_total) := NULL;
     DBMS_OUTPUT.PUT_LINE('RUN|' || period_input || '|' || run_id_input);
@@ -250,6 +308,14 @@ BEGIN
         resolve_owned;
     END IF;
     IF action_name = 'CREATE' THEN
+        FOR i IN 4..6 LOOP
+            EXECUTE IMMEDIATE 'SELECT PGI.PI_TRAJANJE.UZMI_DAT_DEO(
+                CAST(:start_at AS TIMESTAMP), CAST(:until_at AS TIMESTAMP), ''DC'') FROM DUAL'
+                INTO calculated_duration USING starts_at(i), duration_until(i);
+            -- Forms can display the day component without its leading zero.
+            demand(calculated_duration IN (durations(i), LTRIM(durations(i), '0')),
+                'unexpected T3 duration');
+        END LOOP;
         text_value := TO_CLOB('TEST_91_5_B4 ') ||
             TO_CLOB(RPAD(UNISTR('\0410'), 1100, UNISTR('\0410'))) ||
             TO_CLOB(RPAD(UNISTR('\0410'), 1100, UNISTR('\0410'))) ||
@@ -282,8 +348,7 @@ BEGIN
                      OB_ID, ID_TIPOB, ID_S_MRC, ID1_S_GRUZR, ID1_S_UZROK, ID_S_GRRAZ, ID_S_RAZLOG,
                      DATPRI, DATIZM, OPIS, ID_S_VRPD_ZAM, ID_S_VRPD_VNO, ID_S_VRPD_DV)
                 VALUES (:report_date, :point, :id, :detail, :event_type, :start_at,
-                    CASE WHEN :closed_slot < 5 THEN :end_at END,
-                    CASE WHEN :t3_slot = 4 THEN '00:01' WHEN :early_slot < 4 THEN '01:00' END,
+                    :end_at, :duration,
                     2723, 4, 6, CASE WHEN :cause_group_slot <> 3 THEN 1 END,
                     CASE WHEN :cause_slot <> 3 THEN 31 END,
                     CASE WHEN :reason_group_slot = 3 THEN 1 END, CASE WHEN :reason_slot = 3 THEN 5 END,
@@ -292,8 +357,8 @@ BEGIN
                     CASE WHEN :dv_slot = 4 THEN 24 END)
                 RETURNING ID_PI_DD INTO :physical_id]'
                 USING report_date(item_group(i)), points(item_group(i)), 90+item_group(i),
-                    detail_no(i), event_type(i), starts_at(i), i, starts_at(i)+1/24,
-                    i, i, i, i, i, i, stamp, i, i, i
+                    detail_no(i), event_type(i), starts_at(i), ends_at(i), durations(i),
+                    i, i, i, i, stamp, i, i, i
                 RETURNING INTO physical_id(i);
         END LOOP;
         EXECUTE IMMEDIATE q'[
@@ -342,6 +407,9 @@ BEGIN
             demand(REGEXP_LIKE(operations_input,
                 '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(,[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})*$', 'c'),
                 'invalid manifest operation list');
+        END IF;
+        IF exceptions_input IS NOT NULL THEN
+            parse_exceptions;
         END IF;
         FOR i IN 1..group_total LOOP
             SELECT ID1 INTO n FROM PGI.PI_DDD
