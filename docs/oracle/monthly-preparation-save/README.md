@@ -334,3 +334,25 @@ SELECT 'PI_DD_HIST', COUNT(*) FROM PGI.PI_DD_HIST WHERE ID_PI_DD IN (:item_ids);
 Za sintetički UUID prvo očekivati nulu u obe istorijske tabele bez filtera perioda. Dodati ga na kraj liste stvarnih operacija i formirati unos `PERIOD|RUN_ID|UUID|ID_USER|ID_KOR|ID_S_KOM` sa sintaksički ispravnom trojkom i istim periodom/run ID-jem. Pre i posle oba CHECK_PURGE pokušaja pod TED sačuvati i porediti iste G/I/H/L upite iz frontend vodiča, uključujući ključeve, istorijske identifikatore i vrednosti. Oba pokušaja moraju ostaviti podatke identičnim, bez COMMITTED markera. Za kontrolni pozitivan pokušaj ukloniti sintetički unos iz obe liste. Ako legitimnih izuzetaka nema, tada koristiti `CLEANUP_TEST_FIXTURE` i NULL za izuzetke. Nakon stvarnog CLEANUP-a, nezavisni POSTCHECK i oba završna upita za svaki period moraju vratiti nule. U listu UUID-jeva za završnu proveru uključiti sve stvarne operacije tog novog ciklusa.
 
 PASS zahteva traženi marker ili tačan razlog odbijanja i odgovarajući nezavisni snapshot. FAIL je odstupanje u vrednosti, inventaru, poruci ili neočekivani upis. BLOCKED je nedostatak odobrenja, testnog profila ili pristupa, ili ranije zaštitno odbijanje koje spreči ciljanu proveru. Pri FAIL-u prekinuti zavisne korake i proveriti stanje čitanjem. Fixture 2099-07 / 20261214110932 iz ciklusa 14.12.2026. je očišćen. Njegovi identifikatori su arhivski.
+
+### Arhivski zapis G.3 — 15.12.2026.
+
+Backend `934788add03fff6758ba01095ec0a3cdce1b8c01` verifikovan je na bazi sa identitetom `EMSDB | emscdb | EMSDB | emsdb.ems.local | emsdb19ctest`. Direktna provera funkcije dala je `1:02`, `2:00`, `2:00` za oba meseca. CREATE i VERIFY iz repozitorijumske skripte su PASS. Za oba meseca potvrđena je T3 vidljivost grupa 93 i 94 i odsustvo grupe 95 iz prikaza.
+
+| Period | RUN_ID | Fizički ID-jevi | Inventar pre čišćenja | Završni status |
+|---|---|---|---|---|
+| 2099-06 | `20261215121730` | `1112008–1112014` | 6 grupa, 7 stavki, bez istorije | **CLEANED AND VERIFIED** |
+| 2099-07 | `20261215121732` | `1112015–1112021` | 6 grupa, 7 stavki, 3 grupna istorijska zapisa i 1 istorijski zapis stavke | **CLEANED AND VERIFIED** |
+
+Četiri stvarne julske operacije, samo za arhivsku evidenciju:
+
+- `af799a1b-00e3-421f-9e6c-036070c86477`
+- `3eaa3e72-be22-408c-87c5-de53bf732a6a`
+- `b5ae9ee0-ff6f-4807-9c7c-7ff502b6f628`
+- `aae65366-21d5-4d97-92e4-23df478ff093`
+
+**TEST01 6.2.9 je PASS.** Negativni CHECK_PURGE koristio je sve četiri stvarne operacije i sintetički UUID `11111111-2222-4333-8444-555555555555`, prethodno potvrđen kao odsutan iz obe istorijske tabele. Rezultat je bio `ORA-20850: Fixture refused: unused history identity exception`. Pozitivan CHECK_PURGE sa četiri stvarna UUID-a, `CLEANUP_TEST_FIXTURE` i bez izuzetaka dao je `HISTORY|3|1` i `CHECKED|CHECK_PURGE`.
+
+Tri nezavisna TED snimka (pre, posle negativnog i posle pozitivnog pokušaja) imala su iste prikazane vrednosti, ključeve, fizičke ID-jeve, DATPRI/DATIZM, istorijske ID-jeve, ROWID vrednosti, UUID-jeve, autore i istorijske vrednosti. Za grupne CLOB-ove poređeni su NULL/CLOB stanje i dužina. Legitimni nestandardni autor nije ponovo praktično testiran 15.12.2026. Prethodni uspešni CLEANUP od 14.12.2026. ostaje zaseban dokaz.
+
+PGI CLEANUP prošao je za oba perioda. Nezavisni TED POSTCHECK vratio je `CLEAN|0|0|0|0|0` za svaki period. Završna SQL kontrola potvrdila je nulu u PI_DDD, PI_DD, PI_DDD_HIST i PI_MM_LOCK po periodima, u PI_DD i PI_DD_HIST po svih 14 fizičkih ID-jeva i u obe istorijske tabele po četiri stvarna UUID-a. Ukupno je uklonjeno 30 testnih redova. RUN_ID vrednosti, fizički ID-jevi i UUID-jevi ovog ciklusa ostaju arhivski.
