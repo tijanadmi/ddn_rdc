@@ -657,14 +657,51 @@ UI13 28/28, DV UI14 21/21, UI15 6/6 и први SAVE после конфликт
 
 Оба fixture-а су **CLEANED AND VERIFIED**. PGI CLEANUP и независни TED POSTCHECK прошли су за оба периода. Завршни инвентар је нула и уклоњено је 30 тестних редова. Снимци CHECK_PURGE упоређују приказане вредности, а за групни CLOB стање и дужину. Број захтева за обнову токена није поново независно проверен. Обухват је циљана G.3 регресија. E.3 чека посебно одобрење. [Oracle runbook](oracle/monthly-preparation-save/README.md)
 
-## 91.7.E.3.3.0 – Backend priprema
+## 91.7.E.3.3.0 – Backend priprema završena i verifikovana 15.12.2026.
 
-Prihvaćena je analiza E.3.2 i odobrene su obe dopune. Implementirani su [O-1, identitet aktivnog profila](MONTHLY_REPORT_SPECIFICATION.md) i [O-2, provera kolačića pri odjavi](AUTHORIZATION_SPECIFICATION.md). Dodati su izolovani testovi TestPreparationIdentity, TestLogoutStatus i TestLogoutStatusCookieScope i ažuriran je TestPiMMPreparationRoutes. Vrednosti konfiguracije instalacije i slanje oba kolačića u stvarnom browseru ostaju za potvrdu.
+Prihvaćena je analiza E.3.2 i odobrene su obe dopune. Implementirani su [O-1, identitet aktivnog profila](MONTHLY_REPORT_SPECIFICATION.md) i [O-2, provera kolačića pri odjavi](AUTHORIZATION_SPECIFICATION.md). Dodati su izolovani testovi TestPreparationIdentity, TestLogoutStatus i TestLogoutStatusCookieScope i ažuriran je TestPiMMPreparationRoutes.
 
-E.3.3.A (navigacija i kontrolisana odjava) i E.3.3.B (zaštita autentifikacije i oporavak) nisu započete. A zahteva zaseban pregled i automatizovanu verifikaciju pre početka B.
+Naredna faza E.3.3.A (navigacija i kontrolisana odjava) spremna je za zasebno odobrenje implementacije. Pre E.3.3.B (zaštita autentifikacije i oporavak) obavezni su zaseban pregled i automatizovana verifikacija A. Ni A ni B nisu započete ili testirane.
 
 Provera na kućnom računaru (Windows amd64, Go 1.27.4, Oracle opt-in isključen)
 
 - PASS — `go build ./...`, `go vet ./...`, `git diff --check` i formatiranje izmenjenih Go fajlova.
-- BLOCKED — ciljani API testovi i kompletna regresija `go test ./... -count=1`. Windows Application Control blokirao je api.test.exe i oraclerepo.test.exe pre izvršavanja. Na poslovnom računaru ponoviti uz isključene Oracle testove, uključujući TestAuthenticationFlow.
+- BLOCKED — ciljani API testovi i kompletna regresija `go test ./... -count=1`. Windows Application Control blokirao je api.test.exe i oraclerepo.test.exe pre izvršavanja.
 - PASS u kompletnoj regresiji — internal/testsupport/preparationsave, models, token i util.
+
+### Verifikacija na poslovnom računaru 15.12.2026.
+
+Verifikovan je commit `ec73a7c7c3c4523319bb6a7b8060aea5a8379748`. Preuzimanje izmena postupkom fast-forward sačuvalo je lokalne `go.mod` i `precheck-jun.log`. Svih devet Oracle opt-in zastavica imalo je vrednost 0. Oracle integracioni testovi nisu pokretani, testni događaji nisu kreirani i korisnička mapiranja nisu menjana.
+
+Ciljani testovi završeni su za 0,324 s. Sve grupe su prošle (PASS).
+
+| Test | Rezultat |
+|---|---|
+| TestAuthenticationFlow | PASS |
+| TestLogoutStatus | PASS (12/12) |
+| TestLogoutStatusCookieScope | PASS |
+| TestAuthorizePGIMonthlyPreparation | PASS (9/9) |
+| TestPiMMPreparationRoutes | PASS |
+| TestPreparationIdentity | PASS (12/12) |
+
+Kompletna regresija `go test ./... -count=1`, `go build ./...`, `go vet ./...` i `git diff --check` završene su sa PASS (izlazni kod 0 za svaku komandu). Paketi `cmd/api` i `repository/oraclerepo`, prethodno blokirani na kućnom računaru, uspešno su prošli na poslovnom računaru. Poznato LF/CRLF upozorenje za lokalni `go.mod` nije blokiralo proveru.
+
+### Praktična provera u Chrome Incognito režimu
+
+Lokalno HTTP razvojno okruženje koristilo je backend `localhost:8081`, TIS portal `localhost:5100` i Pogonski izveštaj `localhost:5102`, uz `FRONTEND_DOMAIN=localhost` i `SECURE_COOKIE=false`.
+
+**O-1 — PASS.** `GET /mesecni/priprema/komisije` vratio je HTTP 200 i `Cache-Control: no-store`. Potvrđen je aktivni profil sa `aktivniProfil.idUser=1`, `aktivniProfil.idKor=311`, `aktivnaKomisija.id=2`, šifrom `"2"` i nazivom `"ZAM"`.
+
+**O-2 — PASS.** Posle prijave vizuelno su potvrđeni `access_token` i `refresh_token`. Oba su imala `Domain=localhost`, `Path=/`, `HttpOnly=true`, `Secure=false` i `SameSite=Lax`.
+
+| Provera GET /users/logout-status | Rezultat |
+|---|---|
+| Pre prijave | HTTP 200, `Cache-Control: no-store`, `signed_out` |
+| Posle prijave | HTTP 200, `Cache-Control: no-store`, `session_present` |
+| 5.8.A — samo access_token | HTTP 200, `Cache-Control: no-store`, `session_present`. Posle instrukcije za uklanjanje refresh_token odgovor je bio očekivan. Odsustvo refresh_token u trenutku zahteva nije nezavisno vizuelno potvrđeno. Izolovani automatizovani test je prošao. |
+| 5.8.B — samo refresh_token | `session_present`. Uz zatvorene ostale aplikacione tabove direktno je otvoren backend endpoint. Posle brisanja access_token i osvežavanja vizuelno je potvrđeno da je ostao samo refresh_token i da access_token nije ponovo kreiran. |
+| Redovna odjava preko TIS portala | Vizuelno potvrđeno odsustvo oba kolačića. Dodatni GET vratio je HTTP 200, `Cache-Control: no-store`, `signed_out`. |
+
+Prvi pokušaj 5.8.B nije bio izolovan. Dok je frontend bio aktivan, access_token je ponovo kreiran. Verovatan uzrok je automatska obnova, ali konkretan zahtev za obnovu nije analiziran. Nema potvrđenih funkcionalnih defekata O-1 ili O-2.
+
+**Pre produkcije** proveriti atribute i slanje oba kolačića kroz stvarnu HTTPS konfiguraciju i rizik paralelne obnove iz drugog taba prema [specifikaciji autorizacije](AUTHORIZATION_SPECIFICATION.md).
