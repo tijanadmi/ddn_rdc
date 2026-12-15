@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -109,6 +110,22 @@ func (server *Server) loginUser(ctx *gin.Context) {
 		AccessTokenExpiresAt: payload.ExpiredAt,
 		User:                 newUserResponse(user),
 	})
+}
+
+func logoutStatus(ctx *gin.Context) {
+	ctx.Header("Cache-Control", "no-store")
+	// net/http can discard malformed values. Only the cookie names matter here.
+	for _, line := range ctx.Request.Header.Values("Cookie") {
+		for _, field := range strings.Split(line, ";") {
+			name, _, _ := strings.Cut(field, "=")
+			switch strings.TrimSpace(name) {
+			case "access_token", "refresh_token":
+				ctx.JSON(http.StatusOK, gin.H{"status": "session_present"})
+				return
+			}
+		}
+	}
+	ctx.JSON(http.StatusOK, gin.H{"status": "signed_out"})
 }
 
 func (server *Server) logoutUser(ctx *gin.Context) {

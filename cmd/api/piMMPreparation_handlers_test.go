@@ -137,7 +137,7 @@ func TestPiMMPreparationRoutes(t *testing.T) {
 			case "canceled read":
 				require.Empty(t, body)
 			case "commission":
-				require.JSONEq(t, `{"aktivnaKomisija":`+commission+`,"podrzaneTacke":[1,2,3,4]}`, body)
+				require.JSONEq(t, `{"aktivniProfil":{"idUser":7,"idKor":99},"aktivnaKomisija":`+commission+`,"podrzaneTacke":[1,2,3,4]}`, body)
 			case "empty":
 				require.JSONEq(t, `{"period":{"year":1,"month":12},"tipd":2,"aktivnaKomisija":`+commission+`,"totalGroups":0,"totalRows":0,"dogadjaji":[]}`, body)
 			case "T4":

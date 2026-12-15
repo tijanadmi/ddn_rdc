@@ -26,7 +26,15 @@ Za upis backend proverava validirani JWT, `TIS_USERS.STATUS = 'A'`, rolu `PGI`, 
 Matrica komisijskih korekcija važi za T1–T3. ZAM jedina menja zajedničke tekstove. T4 obuhvata samo PI_DDD: svaka komisija može da promeni sopstveni KOM, a ZAM dodatno može da promeni TEKST i OPIST4. Originalne vrste i trajanja ostaju netaknuti. Nema dodavanja/brisanja događaja. SQL kolone birati isključivo iz serverske whitelist-e; bind svih vrednosti. Odbiti nedozvoljena polja, ne ignorisati ih.
 
 ### Predloženi API (uskladiti sa postojećim konvencijama)
-- `GET /mesecni/priprema/komisije` vraća serverski utvrđen pristup, komisiju i prava po poljima.
+- `GET /mesecni/priprema/komisije` (implementirano u 91.7.E.3.3.0) zahteva autentifikaciju i postojeću autorizaciju mesečne pripreme. Bez parametara, uz `Cache-Control: no-store`. Primer odgovora HTTP 200
+
+  ```json
+  {"aktivnaKomisija":{"id":42,"sifra":"2","naziv":"ZAM"},"podrzaneTacke":[1,2,3,4],"aktivniProfil":{"idUser":7,"idKor":99}}
+  ```
+
+  `aktivniProfil.idUser` (ID_USER), `aktivniProfil.idKor` (PGI_KOR.ID) i `aktivnaKomisija.id` (ID_S_KOM) potiču iz iste serverske autorizacije. Nema dodatnog upita. Go tipovi int64 i int sami ne garantuju preciznost u JavaScript-u. Za uspešan odgovor sva tri broja moraju biti u opsegu 1–9007199254740991. Neispravan rezultat daje 500 bez profila. Ostaju postojeće greške sa poljem `error` (400 parametri, 401 autentifikacija, 403 prava, 409 višestruki profili čak i unutar iste komisije, 500 interna greška, 503 nedostupnost). Klijent ne određuje identitet. U planiranoj E.3.3.B pre oporavka zaključavanja proveriti svež uspešan odgovor i sva tri identifikatora.
+
+
 - `GET /mesecni/priprema?month=3&year=2020&tipd=1` vraća autorizovane grupe, `totalGroups` i `totalRows`. T4 koristi poseban izvor bez `PI_DD` redova. Vraća se ceo mesec za jednu tačku, bez serverske paginacije i odsecanja. Filtriranje i lokalna vizuelna paginacija pripadaju React prikazu. Stranica obuhvata cele grupe događaja sa svim stavkama.
 - `GET /mesecni/priprema/lock` vraća dozvoljeno stanje bez tuđeg tokena. `POST /mesecni/priprema/lock` eksplicitno preuzima lock i vraća token sesije. `PUT /mesecni/priprema/lock/heartbeat` održava ga, a `POST /mesecni/priprema/lock/release` idempotentno oslobađa odgovarajući red.
 - `POST /mesecni/priprema/izmene` čuva atomski batch grupa i redova sa tokenom, periodom, tačkom i originalnim i novim vrednostima. Prava i autor se utvrđuju serverom.

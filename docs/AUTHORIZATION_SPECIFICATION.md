@@ -261,3 +261,20 @@ Pre implementacije pročitati ovaj dokument i postojeće BACKEND_CONTEXT.md, FRO
 - Integracioni testovi web sistema i runtime provera prenosa novih fizičkih identifikatora PI_PI → PI_DD.
 
 Otvorena pitanja nisu dozvola za samostalno definisanje poslovnih pravila.
+
+## 91.7.E.3.3.0 – Provera ishoda odjave
+
+Implementiran je javni `GET /users/logout-status` sa postojećim CORS pravilima i `Cache-Control: no-store`. Handler čita samo imena iz svih Cookie zaglavlja, bez autentifikacionog middleware-a, pristupa bazi, provere prava, izdavanja ili obnove tokena i bez Set-Cookie.
+
+| HTTP 200 | Značenje u primljenom zahtevu |
+|---|---|
+| `{"status":"signed_out"}` | Nema ni access_token ni refresh_token |
+| `{"status":"session_present"}` | Prisutan je bar jedan od njih, čak i sa praznom, neispravnom ili isteklom vrednošću |
+
+Oba HttpOnly kolačića koriste Domain iz FRONTEND_DOMAIN (prazno znači samo host), Path=/, SameSite=Lax i Secure iz SECURE_COOKIE. Pozvati isti API kao za login i logout sa credentials=include. Proveriti da domen odgovara API hostu, da je veza HTTPS kada je Secure uključen i da je poziv same-site. CORS dozvola sama ne omogućava slanje Lax kolačića u cross-site fetch zahtevu. Pre oslanjanja na rezultat proveriti oba kolačića na konkretnoj instalaciji.
+
+Odsustvo važi samo za taj zahtev. Endpoint ne opoziva izdate JWT tokene i ne poništava sve sesije. Drugi tab može pokrenuti obnovu pre odjave i primiti Set-Cookie posle provere. Time ponovo uspostavlja sesiju čak i posle signed_out. Pre produkcije proveriti rizik paralelne obnove iz drugog TIS taba na stvarnoj instalaciji. U ovoj fazi nema koordinacije tabova. Za smanjenje rizika zatvoriti ostale TIS tabove pre odjave. Ponovna provera može otkriti već završenu obnovu, ali ne isključuje kasniju.
+
+### Planirana E.3.3.A
+
+U istoj PGI instanci posle provere autentifikacije zaustaviti nove automatske obnove, uključujući one iz zakasnelih odgovora. Sačekati započete obnove pre jednog POST /users/logout. Nepoznat ishod proveriti direktnim GET zahtevom bez automatske obnove i bez ponavljanja POST-a. Greška ili neočekivan odgovor ostavljaju ishod nepotvrđenim. Globalni login, refresh i logout ostaju nepromenjeni.

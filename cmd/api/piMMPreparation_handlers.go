@@ -64,7 +64,16 @@ func (server *Server) getPiMMPreparationCommissions(ctx *gin.Context) {
 	if !ok {
 		return
 	}
+	// Reject IDs that a JavaScript client could round to another identity.
+	const maxSafeID int64 = 1<<53 - 1
+	for _, id := range []int64{profile.IDUser, int64(profile.IDKor), int64(profile.IDSKom)} {
+		if id <= 0 || id > maxSafeID {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "neuspešna provera ovlašćenja"})
+			return
+		}
+	}
 	ctx.JSON(http.StatusOK, gin.H{
+		"aktivniProfil":   gin.H{"idUser": profile.IDUser, "idKor": profile.IDKor},
 		"aktivnaKomisija": preparationCommission(profile),
 		"podrzaneTacke":   [4]int{1, 2, 3, 4},
 	})

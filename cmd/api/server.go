@@ -76,6 +76,7 @@ func (server *Server) setupRouter() {
 	}))
 	router.POST("/users/login", server.loginUser)
 	router.POST("/users/logout", server.logoutUser)
+	router.GET("/users/logout-status", logoutStatus)
 	router.POST("/tokens/renew_access", server.renewAccessToken)
 	router.GET("/reports/pi-mm/pdf", server.getPiMMReportPDF)
 	router.GET("/getshemepdf/:id", server.getShemaPDF)
@@ -166,7 +167,9 @@ func (server *Server) setupRouter() {
 	authRoutes.GET("/interruptionofusers_excel", server.listExcelDDNInterruptionOfDeliveryK)
 
 	authRoutes.GET("/mesecni", server.listPiMM)
-	authRoutes.GET("/mesecni/priprema/komisije", server.getPiMMPreparationCommissions)
+	router.GET("/mesecni/priprema/komisije", func(ctx *gin.Context) {
+		ctx.Header("Cache-Control", "no-store")
+	}, authMiddleware(server.tokenMaker), server.getPiMMPreparationCommissions)
 	authRoutes.GET("/mesecni/priprema", server.getPiMMPreparation)
 	authRoutes.GET(preparationLockPath, server.getPiMMPreparationLock)
 	authRoutes.POST(preparationLockPath, server.acquirePiMMPreparationLock)

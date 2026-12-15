@@ -656,3 +656,15 @@ TEST01 уводи посебно одобрење CLEANUP-а за тачно н�
 UI13 28/28, DV UI14 21/21, UI15 6/6 и први SAVE после конфликта 9/9 су PASS. VN није поновљен у овом практичном циклусу. TEST02 је PASS за оба резервисана периода. TEST01 6.2.9 је сада PASS, као и позитиван CHECK_PURGE. Легитимни нестандардни аутор није поново провераван. Успешан CLEANUP од 14.12.2026. остаје евидентиран.
 
 Оба fixture-а су **CLEANED AND VERIFIED**. PGI CLEANUP и независни TED POSTCHECK прошли су за оба периода. Завршни инвентар је нула и уклоњено је 30 тестних редова. Снимци CHECK_PURGE упоређују приказане вредности, а за групни CLOB стање и дужину. Број захтева за обнову токена није поново независно проверен. Обухват је циљана G.3 регресија. E.3 чека посебно одобрење. [Oracle runbook](oracle/monthly-preparation-save/README.md)
+
+## 91.7.E.3.3.0 – Backend priprema
+
+Prihvaćena je analiza E.3.2 i odobrene su obe dopune. Implementirani su [O-1, identitet aktivnog profila](MONTHLY_REPORT_SPECIFICATION.md) i [O-2, provera kolačića pri odjavi](AUTHORIZATION_SPECIFICATION.md). Dodati su izolovani testovi TestPreparationIdentity, TestLogoutStatus i TestLogoutStatusCookieScope i ažuriran je TestPiMMPreparationRoutes. Vrednosti konfiguracije instalacije i slanje oba kolačića u stvarnom browseru ostaju za potvrdu.
+
+E.3.3.A (navigacija i kontrolisana odjava) i E.3.3.B (zaštita autentifikacije i oporavak) nisu započete. A zahteva zaseban pregled i automatizovanu verifikaciju pre početka B.
+
+Provera na kućnom računaru (Windows amd64, Go 1.27.4, Oracle opt-in isključen)
+
+- PASS — `go build ./...`, `go vet ./...`, `git diff --check` i formatiranje izmenjenih Go fajlova.
+- BLOCKED — ciljani API testovi i kompletna regresija `go test ./... -count=1`. Windows Application Control blokirao je api.test.exe i oraclerepo.test.exe pre izvršavanja. Na poslovnom računaru ponoviti uz isključene Oracle testove, uključujući TestAuthenticationFlow.
+- PASS u kompletnoj regresiji — internal/testsupport/preparationsave, models, token i util.
