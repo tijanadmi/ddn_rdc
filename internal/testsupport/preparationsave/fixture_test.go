@@ -97,9 +97,9 @@ func TestFixtureT3Times(t *testing.T) {
 			}
 			items := fixtureItems(groups)
 			for i, want := range []struct{ start, end, duration string }{
-				{tc.period + "-14T05:04:00", tc.period + "-15T07:04:00", "01:02"},
-				{tc.period + "-" + tc.penultimate + "T00:00:00", "", "02:00"},
-				{tc.period + "-19T00:00:00", "", "02:00"},
+				{tc.period + "-14T05:04:00", tc.period + "-15T07:04:00", "1:02"},
+				{tc.period + "-" + tc.penultimate + "T00:00:00", "", "2:00"},
+				{tc.period + "-19T00:00:00", "", "2:00"},
 			} {
 				item := items[i+3]
 				if item.Start == nil || *item.Start != want.start || item.duration == nil || *item.duration != want.duration {

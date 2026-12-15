@@ -640,3 +640,11 @@ Fixture 2099-07 / RUN_ID 20261209094239: пре чишћења 6 PI_DDD, 7 PI_DD
 TEST01 уводи посебно одобрење CLEANUP-а за тачно наведене комбинације периода, RUN_ID-а, UUID-а и идентитета аутора. TEST02 прилагођава будуће T3 fixture-е за јун и јул и проверава датуме и оригинално трајање у SQL-у и Go инвентару. Претходни audit припада завршеном циклусу. Вредности, пример параметара и поступак су у Oracle runbook-у. Oracle извршавање је NOT RUN. Навигациона фаза E.3 остаје одложена.
 
 Локалне провере G.2: Go тестови свих пакета прошли су са искљученим Oracle opt-in опцијама у завршном пролазу. Претходни пролаз је био BLOCKED за cmd/api због Windows Application Control-а. Build, vet и статичка провера fixture скрипти и wrapper-а су PASS. Провера PL/SQL компилације и извршавања, негативних CLEANUP сценарија и излаза UZMI_DAT_DEO на EMSDB19CTEST остаје NOT RUN.
+
+## 91.7.G.3 — завршне корекције
+
+Радни рачунар 14.12.2026: Go test/build/vet без Oracle opt-in-а, Node 44/44, interceptor/Chromium 9/9, build 5/5 и diff PASS. UI13 је делимично потврђен, UI14 је PASS, UI15 је нови захтев. TEST01: осам негативних PASS, 6.2.9 BLOCKED јер је ранија провера идентитета зауставила поступак. Позитивни CLEANUP са изузетком дао је HISTORY|1|9 и COMMITTED|CLEANUP. TED POSTCHECK и независне контроле потврдили су нула редова и одсуство свих шест UUID-јева. Fixture 2099-07 / 20261214110932, ID 1112001–1112007, потпуно је уклоњен и припада архиви.
+
+Пренета је TEST02 исправка потврђена у локалној TOAD копији за јул. TEST01 добија CHECK_PURGE read-only проверу која користи исту валидацију као CLEANUP. Извршавање трајне верзије над Oracle-ом за оба месеца и нови негативни и позитивни CHECK_PURGE су NOT RUN. G.3 остаје отворен.
+
+Нова локална регресија: TestFixtureT3Times PASS за оба периода, Go build и vet PASS. За cmd/api и repository/oraclerepo извршавање је BLOCKED због Windows Application Control-а; остали Go пакети са тестовима су прошли. Oracle провере су NOT RUN.

@@ -184,12 +184,12 @@ func fixtureItems(groups []Group) []Item {
 			}
 			reportDay := report.Truncate(24 * time.Hour)
 			start := reportDay.AddDate(0, 0, -1)
-			duration := "02:00"
+			duration := "2:00"
 			if item.Group.ID1 == "93" {
 				start = start.Add(5*time.Hour + 4*time.Minute)
 				end := reportDay.Add(7*time.Hour + 4*time.Minute).Format(dateTimeLayout)
 				item.end = &end
-				duration = "01:02"
+				duration = "1:02"
 			}
 			startText := start.Format(dateTimeLayout)
 			item.Start = &startText

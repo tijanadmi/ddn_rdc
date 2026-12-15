@@ -7,6 +7,7 @@ DECLARE
     item_ids_input CONSTANT VARCHAR2(139) := :fixture_item_ids;
     operations_input CONSTANT VARCHAR2(4000) := :fixture_operations;
     exceptions_input CONSTANT VARCHAR2(4000) := :fixture_history_exceptions;
+    validate_cleanup CONSTANT BOOLEAN := action_name = 'CHECK_PURGE';
     uuid_pattern CONSTANT VARCHAR2(80) := '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}';
     group_total CONSTANT PLS_INTEGER := 6;
     item_total CONSTANT PLS_INTEGER := 7;
@@ -121,7 +122,7 @@ DECLARE
             approved_identities(operation_id).seen := FALSE;
         END LOOP;
     END;
-    PROCEDURE histories(remove_rows BOOLEAN) IS
+    PROCEDURE histories(remove_rows BOOLEAN, check_manifest BOOLEAN DEFAULT FALSE) IS
         group_rows history_rowids;
         item_rows history_rowids;
         group_operations operation_ids;
@@ -146,7 +147,7 @@ DECLARE
                 SELECT ROWID, 0, ID_USER, ID_KOR, ID_S_KOM, IZVOR, TIP_AKCIJE, ID_OPERACIJE
                 FROM PGI.PI_DD_HIST WHERE ID_PI_DD = physical_id(i)
             ) LOOP
-                demand(remove_rows AND h.izvor = 'WEB' AND h.tip_akcije = 'U'
+                demand((remove_rows OR check_manifest) AND h.izvor = 'WEB' AND h.tip_akcije = 'U'
                     AND REGEXP_LIKE(h.id_operacije, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')
                     AND INSTR(',' || operations_input || ',', ',' || h.id_operacije || ',') > 0, 'unexpected history');
                 IF approved_identities.EXISTS(h.id_operacije) THEN
@@ -170,12 +171,23 @@ DECLARE
                 DBMS_OUTPUT.PUT_LINE('OPERATION|' || h.id_operacije);
             END LOOP;
         END LOOP;
-        IF remove_rows THEN
+        IF remove_rows OR check_manifest THEN
             exception_id := approved_identities.FIRST;
             WHILE exception_id IS NOT NULL LOOP
                 demand(approved_identities(exception_id).seen, 'unused history identity exception');
                 exception_id := approved_identities.NEXT(exception_id);
             END LOOP;
+        END IF;
+        IF remove_rows OR check_manifest THEN
+            SELECT COUNT(*) INTO n FROM PGI.PI_DDD_HIST
+            WHERE DATIZV >= month_start AND DATIZV < month_end;
+            demand(n = group_rows.COUNT, 'unexpected group history inventory');
+        END IF;
+        IF check_manifest THEN
+            DBMS_OUTPUT.PUT_LINE('HISTORY|' || group_rows.COUNT || '|' || item_rows.COUNT);
+            RETURN;
+        END IF;
+        IF remove_rows THEN
             FOR i IN 1..item_rows.COUNT LOOP
                 EXECUTE IMMEDIATE 'DELETE FROM PGI.PI_DD_HIST WHERE ROWID = :history_row AND ID_OPERACIJE = :operation_id'
                     USING item_rows(i), item_operations(i);
@@ -202,10 +214,10 @@ BEGIN
     identity('CON_NAME', 'EMSDB');
     identity('SERVICE_NAME', 'emsdb.ems.local');
     identity('SERVER_HOST', 'emsdb19ctest');
-    demand(exceptions_input IS NULL OR action_name = 'CLEANUP', 'identity exceptions require CLEANUP');
-    IF action_name IN ('CREATE', 'CLEANUP') THEN
+    demand(exceptions_input IS NULL OR action_name IN ('CLEANUP', 'CHECK_PURGE'), 'identity exceptions require CLEANUP');
+    IF action_name IN ('CREATE', 'CLEANUP', 'CHECK_PURGE') THEN
         identity('SESSION_USER', 'PGI');
-        demand(approval_input = action_name || '_TEST_FIXTURE' ||
+        demand(approval_input = CASE WHEN validate_cleanup THEN 'CLEANUP' ELSE action_name END || '_TEST_FIXTURE' ||
             CASE WHEN exceptions_input IS NOT NULL THEN '_WITH_IDENTITIES' END, 'explicit approval');
     ELSIF action_name = 'PRECHECK' THEN
         identity('SESSION_USER', 'PGI');
@@ -242,12 +254,12 @@ BEGIN
     starts_at(4) := TRUNC(report_date(3))-1+(5*60+4)/1440;
     ends_at(4) := TRUNC(report_date(3))+(7*60+4)/1440;
     duration_until(4) := ends_at(4);
-    durations(4) := '01:02';
+    durations(4) := '1:02';
     FOR i IN 5..6 LOOP
         starts_at(i) := TRUNC(report_date(item_group(i)))-1;
         ends_at(i) := NULL;
         duration_until(i) := TRUNC(report_date(item_group(i)))+1;
-        durations(i) := '02:00';
+        durations(i) := '2:00';
     END LOOP;
     item_group(item_total) := group_total;
     ends_at(item_total) := NULL;
@@ -310,10 +322,9 @@ BEGIN
     IF action_name = 'CREATE' THEN
         FOR i IN 4..6 LOOP
             EXECUTE IMMEDIATE 'SELECT PGI.PI_TRAJANJE.UZMI_DAT_DEO(
-                CAST(:start_at AS TIMESTAMP), CAST(:until_at AS TIMESTAMP), ''DC'') FROM DUAL'
-                INTO calculated_duration USING starts_at(i), duration_until(i);
-            -- Forms can display the day component without its leading zero.
-            demand(calculated_duration IN (durations(i), LTRIM(durations(i), '0')),
+                CAST(:until_at AS TIMESTAMP), CAST(:start_at AS TIMESTAMP), ''DC'') FROM DUAL'
+                INTO calculated_duration USING duration_until(i), starts_at(i);
+            demand(calculated_duration = durations(i),
                 'unexpected T3 duration');
         END LOOP;
         text_value := TO_CLOB('TEST_91_5_B4 ') ||
@@ -397,7 +408,7 @@ BEGIN
     IF action_name IN ('CREATE', 'VERIFY') THEN
         view_counts;
     END IF;
-    IF action_name = 'CLEANUP' THEN
+    IF action_name IN ('CLEANUP', 'CHECK_PURGE') THEN
         demand(REGEXP_LIKE(item_ids_input, '^[0-9]{1,19}(,[0-9]{1,19}){6}$'), 'seven manifest IDs required');
         FOR i IN 1..item_total LOOP
             demand(physical_id(i) = TO_NUMBER(REGEXP_SUBSTR(item_ids_input, '[^,]+', 1, i)),
@@ -411,6 +422,10 @@ BEGIN
         IF exceptions_input IS NOT NULL THEN
             parse_exceptions;
         END IF;
+    END IF;
+    IF validate_cleanup THEN
+        histories(remove_rows => FALSE, check_manifest => TRUE);
+    ELSIF action_name = 'CLEANUP' THEN
         FOR i IN 1..group_total LOOP
             SELECT ID1 INTO n FROM PGI.PI_DDD
             WHERE DATIZV = report_date(i) AND ID_S_TIPD = points(i) AND ID1 = 90+i

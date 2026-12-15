@@ -8,15 +8,15 @@ Otvoriti `fixture.sql` na odgovarajućoj Oracle konekciji. Uključiti **DBMS Out
 
 | Bind | Vrednost |
 | --- | --- |
-| `fixture_action` | `PRECHECK`, `CREATE`, `VERIFY`, `RECOVER`, `CLEANUP` ili `POSTCHECK` |
+| `fixture_action` | `PRECHECK`, `CREATE`, `VERIFY`, `RECOVER`, `CHECK_PURGE`, `CLEANUP` ili `POSTCHECK` |
 | `fixture_period` | `2099-06` ili `2099-07` |
 | `fixture_run_id` | Jedinstvena UTC oznaka `YYYYMMDDHHMMSS` za taj period |
-| `fixture_approve` | SQL `NULL` za read-only operacije, `CREATE_TEST_FIXTURE` ili `CLEANUP_TEST_FIXTURE` za odgovarajuću odobrenu izmenu |
-| `fixture_item_ids` | SQL `NULL` osim za CLEANUP i POSTCHECK, kada se unosi sedam fizičkih ID-jeva iz manifesta odvojenih zarezom |
-| `fixture_operations` | SQL `NULL` osim za CLEANUP sa potvrđenim save operacijama, kada se unose odobreni UUID-jevi odvojeni zarezom |
-| `fixture_history_exceptions` | SQL `NULL` osim za posebno odobren CLEANUP. Format zapisa: `PERIOD\|RUN_ID\|UUID\|ID_USER\|ID_KOR\|ID_S_KOM`. Više zapisa razdvojiti zarezom. |
+| `fixture_approve` | SQL `NULL` za PRECHECK, VERIFY, RECOVER i POSTCHECK. Koristiti `CREATE_TEST_FIXTURE` za CREATE, a `CLEANUP_TEST_FIXTURE` ili `CLEANUP_TEST_FIXTURE_WITH_IDENTITIES` za CHECK_PURGE i CLEANUP prema manifestu. |
+| `fixture_item_ids` | SQL `NULL` osim za CHECK_PURGE, CLEANUP i POSTCHECK, kada se unosi sedam fizičkih ID-jeva iz manifesta odvojenih zarezom |
+| `fixture_operations` | SQL `NULL` osim za CHECK_PURGE ili CLEANUP sa potvrđenim save operacijama, kada se unose odobreni UUID-jevi odvojeni zarezom |
+| `fixture_history_exceptions` | SQL `NULL` osim za posebno odobren CHECK_PURGE ili CLEANUP. Format zapisa: `PERIOD\|RUN_ID\|UUID\|ID_USER\|ID_KOR\|ID_S_KOM`. Više zapisa razdvojiti zarezom. |
 
-PRECHECK, VERIFY, RECOVER i POSTCHECK otvaraju read-only transakciju. Blok završava transakciju i vraća grešku TOAD-u ako provera padne. `.sql` wrapperi za SQL*Plus/SQLcl i dalje koriste isti blok. Pri njihovom korišćenju `fixture_item_ids` deklarisati kao `VARCHAR2(139)`.
+PRECHECK, VERIFY, RECOVER, CHECK_PURGE i POSTCHECK otvaraju read-only transakciju. Za CHECK_PURGE koristiti isto odobrenje kao za odgovarajući CLEANUP. Blok završava transakciju i vraća grešku TOAD-u ako provera padne. `.sql` wrapperi za SQL*Plus/SQLcl i dalje koriste isti blok. Pri njihovom korišćenju `fixture_item_ids` deklarisati kao `VARCHAR2(139)`.
 
 ## 1. PGI priprema
 
@@ -239,13 +239,98 @@ Bez izuzetaka koristiti `CLEANUP_TEST_FIXTURE` i `exceptions_input := NULL`. Za 
 
 | Period | ID1 | VREPOC | VREZAV | TRAJ | T3 vidljiv |
 | --- | --- | --- | --- | --- | --- |
-| 2099-06 | 93 | 14.06.2099. 05:04 | 15.06.2099. 07:04 | 01:02 | Da |
-| 2099-06 | 94 | 29.06.2099. 00:00 | NULL | 02:00 | Da |
-| 2099-06 | 95 | 19.06.2099. 00:00 | NULL | 02:00 | Ne |
-| 2099-07 | 93 | 14.07.2099. 05:04 | 15.07.2099. 07:04 | 01:02 | Da |
-| 2099-07 | 94 | 30.07.2099. 00:00 | NULL | 02:00 | Da |
-| 2099-07 | 95 | 19.07.2099. 00:00 | NULL | 02:00 | Ne |
+| 2099-06 | 93 | 14.06.2099. 05:04 | 15.06.2099. 07:04 | 1:02 | Da |
+| 2099-06 | 94 | 29.06.2099. 00:00 | NULL | 2:00 | Da |
+| 2099-06 | 95 | 19.06.2099. 00:00 | NULL | 2:00 | Ne |
+| 2099-07 | 93 | 14.07.2099. 05:04 | 15.07.2099. 07:04 | 1:02 | Da |
+| 2099-07 | 94 | 30.07.2099. 00:00 | NULL | 2:00 | Da |
+| 2099-07 | 95 | 19.07.2099. 00:00 | NULL | 2:00 | Ne |
 
 Vremena su do sekunde, `:00`. CREATE proverava trajanje pre prvog DML-a preko `PGI.PI_TRAJANJE.UZMI_DAT_DEO` u formatu DC. Otvorenim događajima računa do ponoći posle datuma izveštaja. Ako poziv ili rezultat odstupa, zaustaviti ciklus i proveriti instalirani potpis i izlaz funkcije. Izvršavanje ove nove putanje nad Oracle bazom još nije provereno.
 
 Pri prvoj odobrenoj Oracle proveri nad novim fixture-om uporediti inventar pre i posle svakog negativnog scenarija. Proveriti redom pogrešan format, nedostajuću komponentu, duplirani UUID, pogrešan period ili run ID, UUID izvan liste operacija, pogrešan trojni identitet i pravilno formatiran ali neiskorišćen izuzetak. Očekuje se odbijanje bez COMMITTED markera i identičan inventar. Zatim potvrditi odgovarajući CLEANUP i nezavisni POSTCHECK. Završeni istorijski ciklusi služe samo kao evidencija.
+
+## G.3 — završna Oracle verifikacija
+
+Za novu proveru neiskorišćenog izuzetka ovaj read-only postupak sa CHECK_PURGE ima prednost nad ranijim negativnim CLEANUP postupkom.
+
+Koristiti namenski EMSDB19CTEST. Na računaru sa poslovnom mrežom pod PGI i TED pre rada proveriti svih šest parametara. Očekivano je `EMSDB | emscdb | EMSDB | emsdb.ems.local | emsdb19ctest | PGI` ili `TED`, neosetljivo na veličinu slova. Odstupanje zaustavlja postupak.
+
+```sql
+SELECT SYS_CONTEXT('USERENV','DB_NAME') AS DB_NAME,
+       SYS_CONTEXT('USERENV','DB_UNIQUE_NAME') AS DB_UNIQUE_NAME,
+       SYS_CONTEXT('USERENV','CON_NAME') AS CON_NAME,
+       SYS_CONTEXT('USERENV','SERVICE_NAME') AS SERVICE_NAME,
+       SYS_CONTEXT('USERENV','SERVER_HOST') AS SERVER_HOST,
+       SYS_CONTEXT('USERENV','SESSION_USER') AS SESSION_USER
+FROM DUAL;
+
+WITH samples AS (
+    SELECT '06/93' AS fixture_group, TIMESTAMP '2099-06-15 07:04:00' AS until_at, TIMESTAMP '2099-06-14 05:04:00' AS start_at FROM DUAL
+    UNION ALL SELECT '06/94', TIMESTAMP '2099-07-01 00:00:00', TIMESTAMP '2099-06-29 00:00:00' FROM DUAL
+    UNION ALL SELECT '06/95', TIMESTAMP '2099-06-21 00:00:00', TIMESTAMP '2099-06-19 00:00:00' FROM DUAL
+    UNION ALL SELECT '07/93', TIMESTAMP '2099-07-15 07:04:00', TIMESTAMP '2099-07-14 05:04:00' FROM DUAL
+    UNION ALL SELECT '07/94', TIMESTAMP '2099-08-01 00:00:00', TIMESTAMP '2099-07-30 00:00:00' FROM DUAL
+    UNION ALL SELECT '07/95', TIMESTAMP '2099-07-21 00:00:00', TIMESTAMP '2099-07-19 00:00:00' FROM DUAL
+)
+SELECT fixture_group, PGI.PI_TRAJANJE.UZMI_DAT_DEO(until_at, start_at, 'DC') AS TRAJ
+FROM samples ORDER BY fixture_group;
+```
+
+Pod PGI očekivati za oba meseca `1:02, 2:00, 2:00`. Generisati zasebne nove UTC oznake u PowerShell-u:
+
+```powershell
+$runJune = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+Start-Sleep -Seconds 1
+$runJuly = [DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+Write-Output "2099-06: $runJune"
+Write-Output "2099-07: $runJuly"
+```
+
+Za svaki mesec koristiti njegov RUN_ID i sveže namenske TOAD sesije. U privremenoj kopiji `fixture.sql` za svako izvršavanje zameniti sedam bind izraza literalima prema tabeli. `period_input` i `run_id_input` su obavezni u svakom redu. Koristiti F9 bez završne kose crte ili Script Runner sa samostalnom kosom crtom i `SET SERVEROUTPUT ON SIZE UNLIMITED`.
+
+| Korisnik | `action_name` | `approval_input` | `item_ids_input` | `operations_input` | `exceptions_input` | Očekivanje |
+|---|---|---|---|---|---|---|
+| PGI | PRECHECK | NULL | NULL | NULL | NULL | CHECKED\|PRECHECK |
+| PGI | CREATE | CREATE_TEST_FIXTURE | NULL | NULL | NULL | COMMITTED\|CREATE, 6 GROUP i 7 ITEM |
+| TED | VERIFY | NULL | NULL | NULL | NULL | CHECKED\|VERIFY, T1–T4 1/2, 1/1, 2/2, 1/0 |
+| PGI | CHECK_PURGE | CLEANUP_TEST_FIXTURE_WITH_IDENTITIES | novi ITEM ID-jevi | stvarni UUID-jevi i sintetički UUID | legitimni i sintetički izuzetak | ORA-20850 sa `unused history identity exception` |
+| PGI | CHECK_PURGE | CLEANUP_TEST_FIXTURE_WITH_IDENTITIES | novi ITEM ID-jevi | stvarni UUID-jevi | legitimni izuzeci | HISTORY i CHECKED\|CHECK_PURGE |
+| PGI | CLEANUP | odgovarajuće odobrenje | novi ITEM ID-jevi | stvarni UUID-jevi ili NULL | legitimni izuzeci ili NULL | COMMITTED\|CLEANUP |
+| TED | POSTCHECK | NULL | novi ITEM ID-jevi | NULL | NULL | CLEAN\|0\|0\|0\|0\|0 |
+
+`CHECK_PURGE` ima 11 znakova i koristi postojeći `VARCHAR2(12)`. Bira se direktno u zajedničkom bloku. Ovaj režim pokreće Oracle read-only transakciju, koristi iste provere manifesta i istorije i završava sa ROLLBACK. CLEANUP u novoj sesiji ponavlja validaciju i zaključavanje redova. Koristiti julski fixture za UI i istoriju i nad njim oba CHECK_PURGE pokušaja. Jun koristiti za proveru trajanja i read-only prikaza, zatim redovni CLEANUP. Identitet van podrazumevane liste koristiti samo ako već postoji odobren nalog, bez izmene mapiranja ili privilegija. Bez takvog naloga osnovni CHECK_PURGE scenariji mogu se izvesti sa standardnim autorima i sintetičkim izuzetkom, dok je ponovna funkcionalna verifikacija legitimnog nestandardnog autora BLOCKED.
+
+Pod TED nakon VERIFY proveriti original naspram API vidljivosti. U upitima zameniti :period, :run_id i liste literalima svog manifesta:
+
+```sql
+SELECT ID_PI_DD, ID1, DATIZV, VREPOC, VREZAV, TRAJ
+FROM PGI.PI_DD
+WHERE ID_S_TIPD = 3
+  AND DATPRI = TO_DATE(:run_id, 'FXYYYYMMDDHH24MISS')
+  AND DATIZV >= TO_DATE(:period || '-01','FXYYYY-MM-DD')
+  AND DATIZV < ADD_MONTHS(TO_DATE(:period || '-01','FXYYYY-MM-DD'),1)
+ORDER BY ID1;
+
+SELECT ID1, DATIZV, VREZAV, TRAJ
+FROM PGI.PI_MM_PRIP_V
+WHERE ID_S_TIPD = 3
+  AND DATIZV >= TO_DATE(:period || '-01','FXYYYY-MM-DD')
+  AND DATIZV < ADD_MONTHS(TO_DATE(:period || '-01','FXYYYY-MM-DD'),1)
+  AND (VREZAV IS NOT NULL OR DATIZV >= ADD_MONTHS(TO_DATE(:period || '-01','FXYYYY-MM-DD'),1)-1)
+ORDER BY ID1;
+
+SELECT 'PI_DDD_HIST' AS source, COUNT(*) AS rows_found FROM PGI.PI_DDD_HIST
+WHERE ID_OPERACIJE IN (:operation_ids)
+UNION ALL
+SELECT 'PI_DD_HIST', COUNT(*) FROM PGI.PI_DD_HIST WHERE ID_OPERACIJE IN (:operation_ids);
+
+SELECT 'PI_DD' AS source, COUNT(*) AS rows_found FROM PGI.PI_DD
+WHERE ID_PI_DD IN (:item_ids)
+UNION ALL
+SELECT 'PI_DD_HIST', COUNT(*) FROM PGI.PI_DD_HIST WHERE ID_PI_DD IN (:item_ids);
+```
+
+Za sintetički UUID prvo očekivati nulu u obe istorijske tabele bez filtera perioda. Dodati ga na kraj liste stvarnih operacija i formirati unos `PERIOD|RUN_ID|UUID|ID_USER|ID_KOR|ID_S_KOM` sa sintaksički ispravnom trojkom i istim periodom/run ID-jem. Pre i posle oba CHECK_PURGE pokušaja pod TED sačuvati i porediti iste G/I/H/L upite iz frontend vodiča, uključujući ključeve, istorijske identifikatore i vrednosti. Oba pokušaja moraju ostaviti podatke identičnim, bez COMMITTED markera. Za kontrolni pozitivan pokušaj ukloniti sintetički unos iz obe liste. Ako legitimnih izuzetaka nema, tada koristiti `CLEANUP_TEST_FIXTURE` i NULL za izuzetke. Nakon stvarnog CLEANUP-a, nezavisni POSTCHECK i oba završna upita za svaki period moraju vratiti nule. U listu UUID-jeva za završnu proveru uključiti sve stvarne operacije tog novog ciklusa.
+
+PASS zahteva traženi marker ili tačan razlog odbijanja i odgovarajući nezavisni snapshot. FAIL je odstupanje u vrednosti, inventaru, poruci ili neočekivani upis. BLOCKED je nedostatak odobrenja, testnog profila ili pristupa, ili ranije zaštitno odbijanje koje spreči ciljanu proveru. Pri FAIL-u prekinuti zavisne korake i proveriti stanje čitanjem. Fixture 2099-07 / 20261214110932 iz ciklusa 14.12.2026. je očišćen. Njegovi identifikatori su arhivski.
