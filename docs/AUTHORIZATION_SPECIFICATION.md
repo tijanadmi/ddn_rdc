@@ -275,6 +275,8 @@ Oba HttpOnly kolačića koriste Domain iz FRONTEND_DOMAIN (prazno znači samo ho
 
 Odsustvo važi samo za taj zahtev. Endpoint ne opoziva izdate JWT tokene i ne poništava sve sesije. Drugi tab može pokrenuti obnovu pre odjave i primiti Set-Cookie posle provere. Time ponovo uspostavlja sesiju čak i posle signed_out. Pre produkcije proveriti rizik paralelne obnove iz drugog TIS taba na stvarnoj instalaciji. U ovoj fazi nema koordinacije tabova. Za smanjenje rizika zatvoriti ostale TIS tabove pre odjave. Ponovna provera može otkriti već završenu obnovu, ali ne isključuje kasniju.
 
-### Planirana E.3.3.A
+### E.3.3.A – kontrolisana odjava, prihvaćena 22.12.2026.
 
 U istoj PGI instanci posle provere autentifikacije zaustaviti nove automatske obnove, uključujući one iz zakasnelih odgovora. Sačekati započete obnove pre jednog POST /users/logout. Nepoznat ishod proveriti direktnim GET zahtevom bez automatske obnove i bez ponavljanja POST-a. Greška ili neočekivan odgovor ostavljaju ishod nepotvrđenim. Globalni login, refresh i logout ostaju nepromenjeni.
+
+Praktična potvrda obuhvata odustajanje od odjave i nastavak uz vidljivi redosled SAVE 200 → RELEASE 204 → LOGOUT 200. Ograničenja kasnih odgovora, transportnog ponavljanja i produkcijske konfiguracije ostaju otvorena. [Evidencija verifikacije](MONTHLY_REPORT_PROGRESS.md)

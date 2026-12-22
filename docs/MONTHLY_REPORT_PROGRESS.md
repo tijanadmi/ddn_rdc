@@ -661,7 +661,7 @@ UI13 28/28, DV UI14 21/21, UI15 6/6 и први SAVE после конфликт
 
 Prihvaćena je analiza E.3.2 i odobrene su obe dopune. Implementirani su [O-1, identitet aktivnog profila](MONTHLY_REPORT_SPECIFICATION.md) i [O-2, provera kolačića pri odjavi](AUTHORIZATION_SPECIFICATION.md). Dodati su izolovani testovi TestPreparationIdentity, TestLogoutStatus i TestLogoutStatusCookieScope i ažuriran je TestPiMMPreparationRoutes.
 
-Naredna faza E.3.3.A (navigacija i kontrolisana odjava) spremna je za zasebno odobrenje implementacije. Pre E.3.3.B (zaštita autentifikacije i oporavak) obavezni su zaseban pregled i automatizovana verifikacija A. Ni A ni B nisu započete ili testirane.
+Naredna faza E.3.3.A (navigacija i kontrolisana odjava) spremna je za zasebno odobrenje implementacije. Pre E.3.3.B (zaštita autentifikacije i oporavak) obavezni su zaseban pregled i automatizovana verifikacija A. U tom preseku A i B još nisu bile započete.
 
 Provera na kućnom računaru (Windows amd64, Go 1.27.4, Oracle opt-in isključen)
 
@@ -705,3 +705,11 @@ Lokalno HTTP razvojno okruženje koristilo je backend `localhost:8081`, TIS port
 Prvi pokušaj 5.8.B nije bio izolovan. Dok je frontend bio aktivan, access_token je ponovo kreiran. Verovatan uzrok je automatska obnova, ali konkretan zahtev za obnovu nije analiziran. Nema potvrđenih funkcionalnih defekata O-1 ili O-2.
 
 **Pre produkcije** proveriti atribute i slanje oba kolačića kroz stvarnu HTTPS konfiguraciju i rizik paralelne obnove iz drugog taba prema [specifikaciji autorizacije](AUTHORIZATION_SPECIFICATION.md).
+
+### E.3.3.A – završena i prihvaćena 22.12.2026.
+
+UI-16 je otklonjena i automatizovano i praktično verifikovana na poslovnom računaru sa frontend SHA `2c71a33a3f4d5c60e77957fb63f01260179fca6c` i backend SHA `3435b8b2b7bc3a0c636bf58b9fd4f8f1ff2560f9`. Praktični ciklusi 21.12. i 22.12. su 21/21 i 5/5 PASS. Ranije odobrene automatizovane provere su 70/70 Node i interceptor, 24/24 Chromium i 5/5 produkcijskih buildova.
+
+Nezavisni SELECT za `2099-07 / 20261221122515` potvrdio je PI_DDD 6, PI_DD 7, PI_DDD_HIST 0, PI_DD_HIST 7, PI_MM_LOCK 0, ukupno 20 redova. Dva nova istorijska zapisa pripadaju OPIS-u stavke 1113002 (ID istorije 206 i 301), završni DATIZM 22.12.2026. 14:45:15. Fixture je **namerno zadržan** za moguće E.3.3.B provere. Pre ponovne upotrebe utvrditi početno stanje i pogodnost za scenario, a nakon poslednje upotrebe izvršiti kontrolisano čišćenje.
+
+A29.4, A36 i rizici R01–R07 ostaju otvoreni u dokumentovanom obimu. R07 je dopunjen rezultatima Back/Forward i konkurentne navigacije. PRE-03 ostaje kriterijum za njegovo zatvaranje. E.3.3.B je sledeća planirana faza, E.3.3.B i E.3.4 nisu započete, a 91.7 ostaje otvorena.
