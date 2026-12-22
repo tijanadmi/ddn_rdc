@@ -152,6 +152,27 @@ func (m *OracleDBRepo) withPreparationLockTx(ctx context.Context, operation func
 	return nil
 }
 
+func verifyPreparationLockIdentity(ctx context.Context, tx *sql.Tx, profile models.PGIMonthlyAuthorization) error {
+	expected, bound := repository.ExpectedPreparationIdentity(ctx)
+	if !bound {
+		return nil
+	}
+	if !expected.Matches(profile) {
+		return repository.ErrPreparationIdentityMismatch
+	}
+	current, err := queryPGIMonthlyAuthorization(ctx, tx, profile.IDUser)
+	if errors.Is(err, repository.ErrNoPGIMonthlyProfile) || errors.Is(err, repository.ErrAmbiguousPGIMonthlyProfile) {
+		return repository.ErrPreparationIdentityMismatch
+	}
+	if err != nil {
+		return preparationLockError(ctx, err)
+	}
+	if !expected.Matches(*current) {
+		return repository.ErrPreparationIdentityMismatch
+	}
+	return nil
+}
+
 func (m *OracleDBRepo) AcquirePiMMPreparationLock(ctx context.Context, period models.PreparationLockPeriod, profile models.PGIMonthlyAuthorization) (models.PreparationLockAcquisition, error) {
 	date, err := preparationLockDate(period)
 	if err != nil {
@@ -159,6 +180,9 @@ func (m *OracleDBRepo) AcquirePiMMPreparationLock(ctx context.Context, period mo
 	}
 	var result models.PreparationLockAcquisition
 	err = m.withPreparationLockTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		if err := verifyPreparationLockIdentity(ctx, tx, profile); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, acquirePreparationLock, date, profile.IDUser,
 			goOra.Out{Dest: &result.LockToken, Size: preparationLockTokenBufferSize})
 		if err != nil {
@@ -183,6 +207,9 @@ func (m *OracleDBRepo) HeartbeatPiMMPreparationLock(ctx context.Context, period 
 	}
 	var status models.PreparationLockStatus
 	err = m.withPreparationLockTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		if err := verifyPreparationLockIdentity(ctx, tx, profile); err != nil {
+			return err
+		}
 		if err := executePreparationLock(ctx, tx, heartbeatPreparationLock, date, profile.IDUser, token); err != nil {
 			return err
 		}

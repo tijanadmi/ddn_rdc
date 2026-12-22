@@ -131,6 +131,9 @@ func savePiMMPreparation(ctx context.Context, tx *sql.Tx, idUser int64, batch mo
 	if err != nil {
 		return result, err
 	}
+	if expected, bound := repository.ExpectedPreparationIdentity(ctx); bound && !expected.Matches(*profile) {
+		return result, repository.ErrPreparationIdentityMismatch
+	}
 	if err := checkPiMMPreparationLock(ctx, tx, batch.Period, idUser, batch.LockToken); err != nil {
 		return result, classifyPreparationSaveError(ctx, err)
 	}

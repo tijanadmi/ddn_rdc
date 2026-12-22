@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -107,6 +108,7 @@ func TestPiMMPreparationLockHTTPIntegration(t *testing.T) {
 	request := func(ctx context.Context, user fixture, method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(preparationIdentityHeader, fmt.Sprintf("%d:%d:%d", user.id, user.businessID, user.commissionID))
 		req.AddCookie(cookies[user.id])
 		rec := httptest.NewRecorder()
 		server.router.ServeHTTP(rec, req)

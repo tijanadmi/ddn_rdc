@@ -201,6 +201,10 @@ func readPreparationLockBody(ctx *gin.Context, needsToken bool) (models.Preparat
 }
 
 func respondPreparationLockError(ctx *gin.Context, err error) {
+	if errors.Is(err, repository.ErrPreparationIdentityMismatch) {
+		rejectPreparationIdentity(ctx)
+		return
+	}
 	status, code := http.StatusInternalServerError, repository.PreparationInternal
 	var lockErr *repository.PreparationLockError
 	if errors.As(err, &lockErr) && lockErr != nil {
@@ -234,7 +238,7 @@ func (server *Server) getPiMMPreparationLock(ctx *gin.Context) {
 		invalidPreparationLockRequest(ctx)
 		return
 	}
-	profile, ok := server.authorizePGIMonthlyPreparation(ctx)
+	profile, ok := server.authorizeBoundPreparation(ctx)
 	if !ok {
 		return
 	}
@@ -255,7 +259,7 @@ func (server *Server) acquirePiMMPreparationLock(ctx *gin.Context) {
 		invalidPreparationLockRequest(ctx)
 		return
 	}
-	profile, ok := server.authorizePGIMonthlyPreparation(ctx)
+	profile, ok := server.authorizeBoundPreparation(ctx)
 	if !ok {
 		return
 	}
@@ -273,7 +277,7 @@ func (server *Server) heartbeatPiMMPreparationLock(ctx *gin.Context) {
 		invalidPreparationLockRequest(ctx)
 		return
 	}
-	profile, ok := server.authorizePGIMonthlyPreparation(ctx)
+	profile, ok := server.authorizeBoundPreparation(ctx)
 	if !ok {
 		return
 	}
@@ -293,6 +297,14 @@ func (server *Server) releasePiMMPreparationLock(ctx *gin.Context) {
 	}
 	user, ok := server.authorizeUser(ctx, "")
 	if !ok {
+		return
+	}
+	expected, ok := expectedPreparationIdentity(ctx)
+	if !ok {
+		return
+	}
+	if expected.IDUser != user.IDUser {
+		rejectPreparationIdentity(ctx)
 		return
 	}
 	if err := server.store.ReleasePiMMPreparationLock(ctx.Request.Context(), period, user.IDUser, lockToken); err != nil {

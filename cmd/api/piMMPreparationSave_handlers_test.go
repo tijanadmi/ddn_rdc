@@ -57,7 +57,10 @@ func TestPreparationSaveHTTPRoutes(t *testing.T) {
 	calls := 0
 	store := saveHTTPTestStore{save: func(actual context.Context, id int64, batch models.PreparationSaveBatch) (models.PreparationSaveResult, error) {
 		calls++
-		require.Same(t, ctx, actual)
+		require.Equal(t, ctx.Done(), actual.Done())
+		expected, bound := repository.ExpectedPreparationIdentity(actual)
+		require.True(t, bound)
+		require.Equal(t, repository.PreparationIdentity{IDUser: 7, IDKor: 99, IDSKom: 2}, expected)
 		require.Equal(t, int64(7), id)
 		require.Equal(t, models.PreparationLockPeriod{Year: 2020, Month: 3}, batch.Period)
 		require.True(t, batch.LockToken == lockFixtureToken, "wrong lock token")
@@ -79,7 +82,7 @@ func TestPreparationSaveHTTPRoutes(t *testing.T) {
 		{saveTestBatch(saveTestEvent), `{"idOperacije":"test-operation","izmenjenoDogadjaja":1,"izmenjenoStavki":1,"izmenjenoPolja":3}`},
 		{saveTestEmpty, `{"idOperacije":null,"izmenjenoDogadjaja":0,"izmenjenoStavki":0,"izmenjenoPolja":0}`},
 	} {
-		rec := authRequest(t, "POST", preparationSavePath, tc.body, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := boundPreparationRequest(t, "POST", preparationSavePath, tc.body, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			server.router.ServeHTTP(w, r.WithContext(ctx))
 		}), cookie)
 		require.Equal(t, 200, rec.Code)
@@ -174,6 +177,7 @@ func TestPreparationSaveHTTPBodyLimit(t *testing.T) {
 			}})
 			body := io.MultiReader(strings.NewReader(saveTestEmpty), io.LimitReader(saveTestPadding{}, tc.size-int64(len(saveTestEmpty))))
 			req := httptest.NewRequest("POST", preparationSavePath, body)
+			req.Header.Set(preparationIdentityHeader, "7:99:2")
 			if tc.unknown {
 				req.ContentLength = -1
 				req.TransferEncoding = []string{"chunked"}
@@ -248,7 +252,7 @@ func TestPreparationSaveHTTPErrorsAndLogs(t *testing.T) {
 				return models.PreparationSaveResult{}, errors.Join(raw, failure)
 			}})
 			body := strings.Replace(saveTestBatch(saveTestEvent), `"novo":"1"`, `"novo":"`+secret+`"`, 1)
-			rec := authRequest(t, "POST", preparationSavePath, body, server.router, cookie)
+			rec := boundPreparationRequest(t, "POST", preparationSavePath, body, server.router, cookie)
 			require.Equal(t, tc.status, rec.Code)
 			require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 			require.Equal(t, 1, calls)
@@ -305,7 +309,7 @@ func TestPreparationEventTypesHTTP(t *testing.T) {
 						return user, tc.authErr
 					}},
 					lookup: func(id int64) (*models.PGIMonthlyAuthorization, error) {
-						return &models.PGIMonthlyAuthorization{IDUser: id}, tc.profileErr
+						return &models.PGIMonthlyAuthorization{IDUser: id, IDKor: 99, IDSKom: 2}, tc.profileErr
 					},
 				},
 				lov: func(_ context.Context, point int) ([]models.PreparationEventType, error) {
@@ -321,7 +325,7 @@ func TestPreparationEventTypesHTTP(t *testing.T) {
 			if tc.anonymous {
 				cookie = nil
 			}
-			rec := authRequest(t, "GET", preparationEventTypesPath+tc.query, "", server.router, cookie)
+			rec := boundPreparationRequest(t, "GET", preparationEventTypesPath+tc.query, "", server.router, cookie)
 			require.Equal(t, tc.status, rec.Code)
 			require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 			if tc.status == 200 || tc.lovErr != nil {
@@ -351,7 +355,7 @@ func TestPreparationSaveHTTPMiddlewareRegression(t *testing.T) {
 		{"GET", preparationLockPath + "?year=2020&month=3", false},
 		{"GET", "/mesecni/priprema/komisije", false},
 	} {
-		rec := authRequest(t, tc.method, tc.path, saveTestEmpty, server.router, nil)
+		rec := boundPreparationRequest(t, tc.method, tc.path, saveTestEmpty, server.router, nil)
 		require.Equal(t, 401, rec.Code)
 		if tc.stable {
 			require.JSONEq(t, `{"code":"unauthenticated"}`, rec.Body.String())
@@ -367,7 +371,7 @@ func TestPreparationSaveHTTPMiddlewareRegression(t *testing.T) {
 		req := httptest.NewRequest("OPTIONS", route.path, nil)
 		req.Header.Set("Origin", "http://localhost:5173")
 		req.Header.Set("Access-Control-Request-Method", route.method)
-		req.Header.Set("Access-Control-Request-Headers", "content-type")
+		req.Header.Set("Access-Control-Request-Headers", "content-type, "+preparationIdentityHeader)
 		rec := httptest.NewRecorder()
 		server.router.ServeHTTP(rec, req)
 		require.Equal(t, 204, rec.Code)
@@ -407,8 +411,8 @@ func TestPreparationSaveHTTPLegacyAuthorizationErrors(t *testing.T) {
 			lookup: func(int64) (*models.PGIMonthlyAuthorization, error) { return nil, profileErr },
 		}}
 		server, cookie := saveHTTPTestServer(t, store)
-		lock := authRequest(t, "GET", preparationLockPath+"?year=2020&month=3", "", server.router, cookie)
-		lov := authRequest(t, "GET", preparationEventTypesPath+"?tipd=1", "", server.router, cookie)
+		lock := boundPreparationRequest(t, "GET", preparationLockPath+"?year=2020&month=3", "", server.router, cookie)
+		lov := boundPreparationRequest(t, "GET", preparationEventTypesPath+"?tipd=1", "", server.router, cookie)
 		require.Equal(t, lock.Code, lov.Code)
 		require.Contains(t, lock.Body.String(), `"error":`)
 		require.NotContains(t, lock.Body.String(), `"code":`)
@@ -439,6 +443,7 @@ func TestPreparationSaveHTTPContentType(t *testing.T) {
 				},
 			})
 			request := httptest.NewRequest(http.MethodPost, preparationSavePath, strings.NewReader(saveTestEmpty))
+			request.Header.Set(preparationIdentityHeader, "7:99:2")
 			request.Header.Set("Content-Type", tc.header)
 			request.AddCookie(cookie)
 			response := httptest.NewRecorder()

@@ -74,7 +74,7 @@ func TestPreparationIdentity(t *testing.T) {
 				require.Contains(t, rec.Body.String(), `"error"`)
 				return
 			}
-			require.JSONEq(t, fmt.Sprintf(`{"aktivnaKomisija":{"id":42,"sifra":"2","naziv":"ZAM"},"podrzaneTacke":[1,2,3,4],"aktivniProfil":{"idUser":%d,"idKor":%d}}`, tc.user, tc.kor), rec.Body.String())
+			require.JSONEq(t, fmt.Sprintf(`{"aktivnaKomisija":{"id":42,"sifra":"2","naziv":"ZAM"},"podrzaneTacke":[1,2,3,4],"identityBindingVersion":1,"aktivniProfil":{"idUser":%d,"idKor":%d}}`, tc.user, tc.kor), rec.Body.String())
 		})
 	}
 }

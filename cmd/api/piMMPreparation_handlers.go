@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tijanadmi/ddn_rdc/models"
+	"github.com/tijanadmi/ddn_rdc/repository"
 )
 
 type preparationCommissionResponse struct {
@@ -65,17 +66,18 @@ func (server *Server) getPiMMPreparationCommissions(ctx *gin.Context) {
 		return
 	}
 	// Reject IDs that a JavaScript client could round to another identity.
-	const maxSafeID int64 = 1<<53 - 1
+
 	for _, id := range []int64{profile.IDUser, int64(profile.IDKor), int64(profile.IDSKom)} {
-		if id <= 0 || id > maxSafeID {
+		if id <= 0 || id > repository.MaxPreparationIdentityID {
 			ctx.JSON(http.StatusInternalServerError, gin.H{"error": "neuspešna provera ovlašćenja"})
 			return
 		}
 	}
 	ctx.JSON(http.StatusOK, gin.H{
-		"aktivniProfil":   gin.H{"idUser": profile.IDUser, "idKor": profile.IDKor},
-		"aktivnaKomisija": preparationCommission(profile),
-		"podrzaneTacke":   [4]int{1, 2, 3, 4},
+		"aktivniProfil":          gin.H{"idUser": profile.IDUser, "idKor": profile.IDKor},
+		"aktivnaKomisija":        preparationCommission(profile),
+		"podrzaneTacke":          [4]int{1, 2, 3, 4},
+		"identityBindingVersion": 1,
 	})
 }
 
@@ -114,7 +116,7 @@ func (server *Server) getPiMMPreparation(ctx *gin.Context) {
 		return
 	}
 
-	profile, ok := server.authorizePGIMonthlyPreparation(ctx)
+	profile, ok := server.authorizeBoundPreparation(ctx)
 	if !ok {
 		return
 	}

@@ -95,6 +95,8 @@ func TestPiMMPreparationSaveHTTPIntegration(t *testing.T) {
 		req := httptest.NewRequest(method, path, bytes.NewReader(body)).WithContext(ctx)
 		req.Header.Set("Content-Type", "application/json")
 		if cookie := cookies[user]; cookie != nil {
+			actor := actors[user]
+			req.Header.Set(preparationIdentityHeader, fmt.Sprintf("%d:%d:%d", user, actor.KorID, actor.CommissionID))
 			req.AddCookie(cookie)
 		}
 		rec := httptest.NewRecorder()

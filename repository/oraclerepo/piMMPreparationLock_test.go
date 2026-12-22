@@ -339,3 +339,32 @@ func TestPiMMPreparationLockIntegration(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, state.Locked)
 }
+
+func TestBoundPreparationLockRejectsProfileChangeBeforeMutation(t *testing.T) {
+	profile := models.PGIMonthlyAuthorization{IDUser: 7, IDKor: 311, IDSKom: 2}
+	ctx := repository.WithPreparationIdentity(context.Background(), repository.PreparationIdentity{IDUser: 7, IDKor: 311, IDSKom: 2})
+	period := models.PreparationLockPeriod{Year: 2099, Month: 1}
+	for _, operation := range []string{"acquire", "heartbeat"} {
+		t.Run(operation, func(t *testing.T) {
+			db := &preparationLockDriver{
+				authQuery: func(query string, _ []driver.NamedValue) (driver.Rows, error) {
+					require.Equal(t, pgiMonthlyAuthorizationQuery, query)
+					return &authRows{columns: make([]string, 5), values: [][]driver.Value{{int64(999), "TIS", int64(2), "2", "ZAM"}}}, nil
+				},
+				exec: func(string, []driver.NamedValue) error {
+					t.Fatal("lock procedure must not execute for a changed profile")
+					return nil
+				},
+			}
+			repo := lockTestRepo(t, db)
+			var err error
+			if operation == "acquire" {
+				_, err = repo.AcquirePiMMPreparationLock(ctx, period, profile)
+			} else {
+				_, err = repo.HeartbeatPiMMPreparationLock(ctx, period, profile, fixtureLockToken)
+			}
+			require.ErrorIs(t, err, repository.ErrPreparationIdentityMismatch)
+			require.Equal(t, []string{"begin", "query", "rollback"}, db.calls)
+		})
+	}
+}

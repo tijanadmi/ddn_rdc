@@ -57,7 +57,16 @@ func (server *Server) savePiMMPreparation(ctx *gin.Context) {
 		invalidPreparationLockRequest(ctx)
 		return
 	}
-	result, err := server.store.SavePiMMPreparation(ctx.Request.Context(), user.IDUser, batch)
+	expected, ok := expectedPreparationIdentity(ctx)
+	if !ok {
+		return
+	}
+	if expected.IDUser != user.IDUser {
+		rejectPreparationIdentity(ctx)
+		return
+	}
+	requestContext := repository.WithPreparationIdentity(ctx.Request.Context(), expected)
+	result, err := server.store.SavePiMMPreparation(requestContext, user.IDUser, batch)
 	if err != nil {
 		respondPreparationSaveError(ctx, err)
 		return
@@ -72,7 +81,7 @@ func (server *Server) listPiMMPreparationEventTypes(ctx *gin.Context) {
 		invalidPreparationLockRequest(ctx)
 		return
 	}
-	if _, ok := server.authorizePGIMonthlyPreparation(ctx); !ok {
+	if _, ok := server.authorizeBoundPreparation(ctx); !ok {
 		return
 	}
 	types, err := server.store.ListPiMMPreparationEventTypes(ctx.Request.Context(), tipd)
@@ -90,6 +99,10 @@ func (server *Server) listPiMMPreparationEventTypes(ctx *gin.Context) {
 }
 
 func respondPreparationSaveError(ctx *gin.Context, err error) {
+	if errors.Is(err, repository.ErrPreparationIdentityMismatch) {
+		rejectPreparationIdentity(ctx)
+		return
+	}
 	status := http.StatusInternalServerError
 	response := preparationSaveErrorResponse{Code: repository.PreparationSaveInternal}
 	var failure *repository.PreparationSaveError

@@ -713,3 +713,7 @@ UI-16 je otklonjena i automatizovano i praktično verifikovana na poslovnom rač
 Nezavisni SELECT za `2099-07 / 20261221122515` potvrdio je PI_DDD 6, PI_DD 7, PI_DDD_HIST 0, PI_DD_HIST 7, PI_MM_LOCK 0, ukupno 20 redova. Dva nova istorijska zapisa pripadaju OPIS-u stavke 1113002 (ID istorije 206 i 301), završni DATIZM 22.12.2026. 14:45:15. Fixture je **namerno zadržan** za moguće E.3.3.B provere. Pre ponovne upotrebe utvrditi početno stanje i pogodnost za scenario, a nakon poslednje upotrebe izvršiti kontrolisano čišćenje.
 
 A29.4, A36 i rizici R01–R07 ostaju otvoreni u dokumentovanom obimu. R07 je dopunjen rezultatima Back/Forward i konkurentne navigacije. PRE-03 ostaje kriterijum za njegovo zatvaranje. E.3.3.B je sledeća planirana faza, E.3.3.B i E.3.4 nisu započete, a 91.7 ostaje otvorena.
+
+### E.3.3.B — korekcija ABA rizika
+
+Implementirano je obavezno vezivanje poslovnih PGI zahteva za očekivani identitet. Novi ugovor je opisan u AUTHORIZATION_SPECIFICATION.md. Handler provere koriste potvrđeni serverski kontekst, a ACQUIRE, HEARTBEAT i SAVE proveravaju profil i u odgovarajućoj transakciji. Oracle objekti, podaci i julski fixture ostaju van ove izmene. Automatizovane provere koriste testne zamene. Praktična verifikacija oba usklađena build-a i formalno zatvaranje faze ostaju otvoreni.

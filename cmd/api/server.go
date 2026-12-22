@@ -70,7 +70,7 @@ func (server *Server) setupRouter() {
 		// AllowOrigins: []string{"http://192.168.36.188", "http://192.168.29.68:5173", "http://localhost:5173", "http://192.168.72.147:4000"},
 		// AllowOrigins:     []string{"http://localhost:5173"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", preparationIdentityHeader},
 		ExposeHeaders:    []string{"Content-Length"},
 		AllowCredentials: true,
 	}))

@@ -130,7 +130,7 @@ func TestPiMMPreparationLockRoutes(t *testing.T) {
 				},
 				call: func(ctx context.Context, op string, gotPeriod models.PreparationLockPeriod, gotProfile models.PGIMonthlyAuthorization, gotToken string) {
 					calls++
-					require.Same(t, requestCtx, ctx)
+					require.Equal(t, requestCtx.Done(), ctx.Done())
 					require.Equal(t, tc.operation, op)
 					require.Equal(t, period, gotPeriod)
 					if op == "release" {
@@ -158,6 +158,7 @@ func TestPiMMPreparationLockRoutes(t *testing.T) {
 					contentType = "application/json; charset=utf-8"
 				}
 				req.Header.Set("Content-Type", contentType)
+				req.Header.Set(preparationIdentityHeader, "7:99:2")
 				if !tc.noToken {
 					raw, _, err := server.tokenMaker.CreateToken(7, "test", nil, token.Access, time.Minute)
 					require.NoError(t, err)
@@ -238,7 +239,7 @@ func TestPiMMPreparationLockRepositoryErrors(t *testing.T) {
 						return &models.AuthUser{IDUser: id, Roles: []models.Role{{Code: "PGI"}}}, nil
 					}},
 					lookup: func(id int64) (*models.PGIMonthlyAuthorization, error) {
-						return &models.PGIMonthlyAuthorization{IDUser: id}, nil
+						return &models.PGIMonthlyAuthorization{IDUser: id, IDKor: 99, IDSKom: 2}, nil
 					},
 				},
 				err: privateErr,
@@ -254,7 +255,7 @@ func TestPiMMPreparationLockRepositoryErrors(t *testing.T) {
 			require.NoError(t, err)
 			raw, _, err := server.tokenMaker.CreateToken(7, "test", nil, token.Access, time.Minute)
 			require.NoError(t, err)
-			rec := authRequest(t, "POST", preparationLockPath, lockFixtureBody, server.router, &http.Cookie{Name: "access_token", Value: raw})
+			rec := boundPreparationRequest(t, "POST", preparationLockPath, lockFixtureBody, server.router, &http.Cookie{Name: "access_token", Value: raw})
 			require.Equal(t, 1, calls)
 			require.Equal(t, tc.status, rec.Code)
 			require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
@@ -306,7 +307,7 @@ func TestPiMMPreparationLockProtectedURLs(t *testing.T) {
 						return &models.AuthUser{IDUser: id, Roles: []models.Role{{Code: "PGI"}}}, nil
 					}},
 					lookup: func(id int64) (*models.PGIMonthlyAuthorization, error) {
-						return &models.PGIMonthlyAuthorization{IDUser: id}, nil
+						return &models.PGIMonthlyAuthorization{IDUser: id, IDKor: 99, IDSKom: 2}, nil
 					},
 				},
 				call: func(_ context.Context, operation string, _ models.PreparationLockPeriod, _ models.PGIMonthlyAuthorization, value string) {
@@ -319,7 +320,7 @@ func TestPiMMPreparationLockProtectedURLs(t *testing.T) {
 			require.NoError(t, err)
 			raw, _, err := server.tokenMaker.CreateToken(7, "test", nil, token.Access, time.Minute)
 			require.NoError(t, err)
-			rec := authRequest(t, tc.method, tc.path, lockFixtureTokenBody, server.router, &http.Cookie{Name: "access_token", Value: raw})
+			rec := boundPreparationRequest(t, tc.method, tc.path, lockFixtureTokenBody, server.router, &http.Cookie{Name: "access_token", Value: raw})
 
 			require.Equal(t, tc.status, rec.Code)
 			require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
@@ -366,7 +367,7 @@ func TestPiMMPreparationLockCORS(t *testing.T) {
 			req := httptest.NewRequest(http.MethodOptions, tc.path, nil)
 			req.Header.Set("Origin", tc.origin)
 			req.Header.Set("Access-Control-Request-Method", tc.method)
-			req.Header.Set("Access-Control-Request-Headers", "authorization, content-type")
+			req.Header.Set("Access-Control-Request-Headers", "authorization, content-type, "+preparationIdentityHeader)
 			rec := httptest.NewRecorder()
 			server.router.ServeHTTP(rec, req)
 

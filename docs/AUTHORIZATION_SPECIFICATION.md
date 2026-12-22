@@ -280,3 +280,11 @@ Odsustvo važi samo za taj zahtev. Endpoint ne opoziva izdate JWT tokene i ne po
 U istoj PGI instanci posle provere autentifikacije zaustaviti nove automatske obnove, uključujući one iz zakasnelih odgovora. Sačekati započete obnove pre jednog POST /users/logout. Nepoznat ishod proveriti direktnim GET zahtevom bez automatske obnove i bez ponavljanja POST-a. Greška ili neočekivan odgovor ostavljaju ishod nepotvrđenim. Globalni login, refresh i logout ostaju nepromenjeni.
 
 Praktična potvrda obuhvata odustajanje od odjave i nastavak uz vidljivi redosled SAVE 200 → RELEASE 204 → LOGOUT 200. Ograničenja kasnih odgovora, transportnog ponavljanja i produkcijske konfiguracije ostaju otvorena. [Evidencija verifikacije](MONTHLY_REPORT_PROGRESS.md)
+
+### E.3.3.B — vezivanje poslovnog PGI zahteva za identitet
+
+Inicijalni autentifikovani i autorizovani GET komisija vraća `identityBindingVersion: 1` bez zaglavlja očekivanog identiteta. Svih sedam poslovnih operacija mesečne pripreme zahteva `X-PGI-Preparation-Identity: ID_USER:ID_KOR:ID_S_KOM`. Vrednosti su kanonski pozitivni decimalni brojevi do 9007199254740991. Neispravno ili odsutno zaglavlje daje `400 invalid_request`, a neusaglašen identitet `409 preparation_identity_mismatch`. Klijentski tuple je uslov konkretnog zahteva. Verifikovan JWT, postojeća autorizacija i serverski utvrđen profil određuju prava.
+
+GET podataka, LOV i status lock-a porede tuple sa autorizovanim profilom. ACQUIRE i HEARTBEAT ponovo proveravaju profil unutar transakcije pre PL/SQL poziva. SAVE poredi tuple sa istim transakcionim profilom koji određuje CHECK_LOCK, dozvoljena polja i autora istorije. RELEASE sintaksno proverava ceo tuple, a centralni ID poredi sa aktivnim autentifikovanim korisnikom. Paket i dalje određuje vlasništvo nad periodom i tokenom, uz oslobađanje posle gubitka PGI prava i postojeću idempotentnost.
+
+CORS dopušta novo zaglavlje uz postojeće dozvoljene origin vrednosti. Stari frontend nema obavezno zaglavlje, a novi traži podršku verzije ugovora. Koordinisano uvesti sve backend instance pre novog frontenda dok je poslovni saobraćaj pripreme pauziran. Pri povratku na staru implementaciju obustaviti tu funkcionalnost, jer stari par verzija vraća rizik A → B → A.

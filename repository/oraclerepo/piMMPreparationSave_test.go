@@ -148,8 +148,10 @@ func TestPreparationSaveTransaction(t *testing.T) {
 		code                                                                                              repository.PreparationSaveErrorCode
 		noOp, historyFailure, commitFailure, busy, denied, noProfile, invalidLock, inactive, inactiveType bool
 		current                                                                                           string
+		identityMismatch                                                                                  bool
 	}{
 		{name: "save", current: " "},
+		{name: "identity mismatch before lock check and DML", identityMismatch: true},
 		{name: "no op", noOp: true},
 		{name: "conflict even when current equals new", code: repository.PreparationSaveOriginalConflict, current: "1"},
 		{name: "history rollback", code: repository.PreparationSaveInternal, current: " ", historyFailure: true},
@@ -276,7 +278,20 @@ func TestPreparationSaveTransaction(t *testing.T) {
 			db := sql.OpenDB(mock)
 			defer db.Close()
 			repo := &OracleDBRepo{DB: db}
-			result, err := repo.SavePiMMPreparation(context.Background(), 7, batch)
+			expected := repository.PreparationIdentity{IDUser: 7, IDKor: 311, IDSKom: 2}
+			if tc.identityMismatch {
+				expected.IDKor = 999
+			}
+			ctx := repository.WithPreparationIdentity(context.Background(), expected)
+			result, err := repo.SavePiMMPreparation(ctx, 7, batch)
+			if tc.identityMismatch {
+				require.ErrorIs(t, err, repository.ErrPreparationIdentityMismatch)
+				require.Equal(t, models.PreparationSaveResult{}, result)
+				require.Zero(t, checks)
+				require.Empty(t, statements)
+				require.Equal(t, "rollback", mock.calls[len(mock.calls)-1])
+				return
+			}
 			if tc.code == "" {
 				require.NoError(t, err)
 				require.Equal(t, "commit", mock.calls[len(mock.calls)-1])
