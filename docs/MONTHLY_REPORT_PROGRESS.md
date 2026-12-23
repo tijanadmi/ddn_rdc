@@ -717,3 +717,13 @@ A29.4, A36 i rizici R01–R07 ostaju otvoreni u dokumentovanom obimu. R07 je dop
 ### E.3.3.B — korekcija ABA rizika
 
 Implementirano je obavezno vezivanje poslovnih PGI zahteva za očekivani identitet. Novi ugovor je opisan u AUTHORIZATION_SPECIFICATION.md. Handler provere koriste potvrđeni serverski kontekst, a ACQUIRE, HEARTBEAT i SAVE proveravaju profil i u odgovarajućoj transakciji. Oracle objekti, podaci i julski fixture ostaju van ove izmene. Automatizovane provere koriste testne zamene. Praktična verifikacija oba usklađena build-a i formalno zatvaranje faze ostaju otvoreni.
+
+### E.3.3.B — poslovna verifikacija 23.12.2026.
+
+Testirani su backend `786ac7c` i frontend `9513817`. Go test, build, vet i git diff --check prošli su na poslovnom računaru. Frontend Node 80/80, Chromium i interceptor 59/59 i produkcijski buildovi 5/5 takođe su PASS.
+
+Praktično su potvrđeni oporavak posle privremenog prekida autentifikacije uz zadržane lokalne izmene, istek i ponovno sticanje zaključavanja, konflikt nakon simulirane Forms izmene, izolacija pri promeni korisnika, nepoznati ishodi SAVE i RELEASE A–D i kontrolisana odjava uz prethodno čuvanje. Portal, DDN i Rad zaštite potvrđeni su u testiranom obimu. Kontrolisani ABA test, pomeranje sata i provera accessibility stabla ostaju automatizovani dokazi. Zaseban završni zapis stvarnog 409/CORS i stvarnog čitača ekrana nije dostavljen.
+
+Na julskom fixture-u `2099-07 / 20261221122515`, stavka `1113002`, potvrđena su četiri nova istorijska sloga 302, 303, 304 i 305. Završni broj istorijskih slogova je 11, poslednji ID 305, a provera zaključavanja vraća nula slogova. Fixture zadržati za naredna testiranja. Pre ponovne upotrebe snimiti početni inventar. Čišćenje nije izvršeno.
+
+R01–R02 (zakasneli refresh/logout), R03–R05 (ciljni HTTPS/proxy, kolačići, transportna isporuka), R06 (preostala regresija drugih TIS aplikacija) i R07 (PRE-03 Back/Forward) ostaju otvoreni, uključujući ograničenja A29.4 i A36. Faza 91.7 ostaje formalno otvorena.
