@@ -28,7 +28,7 @@ var lockURLEscape = regexp.MustCompile(`%[0-9a-fA-F]{2}`)
 
 func isCanonicalProtectedPreparationPath(requestPath string) bool {
 	switch requestPath {
-	case preparationLockPath, preparationLockPath + "/heartbeat", preparationLockPath + "/release", preparationSavePath, preparationEventTypesPath:
+	case preparationLockPath, preparationLockPath + "/heartbeat", preparationLockPath + "/release", preparationSavePath, preparationEventTypesPath, preparationHistoryPath, preparationHistoryValuesPath:
 		return true
 	default:
 		return false
@@ -58,7 +58,7 @@ func suspiciousLockURL(value string, matches func(string) bool) bool {
 func resemblesProtectedPreparationPath(value string) bool {
 	normalized := strings.ToLower(strings.ReplaceAll(value, `\`, "/"))
 	clean := path.Clean(normalized)
-	for _, prefix := range []string{preparationLockPath, preparationSavePath, preparationEventTypesPath} {
+	for _, prefix := range []string{preparationLockPath, preparationSavePath, preparationEventTypesPath, preparationHistoryPath, preparationHistoryValuesPath} {
 		if strings.HasPrefix(normalized, prefix) || strings.HasPrefix(clean, prefix) {
 			return true
 		}

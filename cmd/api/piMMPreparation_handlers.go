@@ -98,7 +98,7 @@ func stopCanceledPreparationRead(ctx *gin.Context) bool {
 		return false
 	}
 	switch ctx.FullPath() {
-	case "/mesecni/priprema", "/mesecni/priprema/komisije", "/mesecni/priprema/lock", "/mesecni/priprema/vrste-dogadjaja":
+	case "/mesecni/priprema", "/mesecni/priprema/komisije", "/mesecni/priprema/lock", "/mesecni/priprema/vrste-dogadjaja", preparationHistoryPath, preparationHistoryValuesPath:
 		ctx.Abort()
 		return true
 	default:

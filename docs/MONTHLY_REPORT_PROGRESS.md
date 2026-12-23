@@ -727,3 +727,19 @@ Praktično su potvrđeni oporavak posle privremenog prekida autentifikacije uz z
 Na julskom fixture-u `2099-07 / 20261221122515`, stavka `1113002`, potvrđena su četiri nova istorijska sloga 302, 303, 304 i 305. Završni broj istorijskih slogova je 11, poslednji ID 305, a provera zaključavanja vraća nula slogova. Fixture zadržati za naredna testiranja. Pre ponovne upotrebe snimiti početni inventar. Čišćenje nije izvršeno.
 
 R01–R02 (zakasneli refresh/logout), R03–R05 (ciljni HTTPS/proxy, kolačići, transportna isporuka), R06 (preostala regresija drugih TIS aplikacija) i R07 (PRE-03 Back/Forward) ostaju otvoreni, uključujući ograničenja A29.4 i A36. Faza 91.7 ostaje formalno otvorena.
+
+### 91.8.B — read-only models i repository istorije
+
+Implementirano je čitanje WEB istorije za dostupnu grupu ili tačno povezanu fizičku stavku, sa T3 pravilom poslednjeg dana i grupnim T4. Liste koriste 20 celih operacija, deterministički keyset kursor, aktuelne nazive korisnika i komisije preko opcionih spojeva i poslovne oznake polja. DATIZM se prema dostavljenom DDL-u tretira kao TIMESTAMP(6) WITH TIME ZONE, uz normalizaciju trenutka u UTC i očuvanje mikrosekundi. Za pojedinačno istorijsko polje detalj čita pun CLOB par uz očuvanje NULL, EMPTY_CLOB i literalnog razmaka.
+
+Pripremljen je read-only [TED precheck](oracle/monthly-preparation-save/history-read-precheck.sql) za potvrdu metapodataka, postojećih indeksa i efektivnih SELECT prava na EMSDB19CTEST. Oracle nije kontaktiran. Nema DML, lock poziva, promena fixture-a ni novih HTTP ruta. Server će u 91.8.C primeniti postojeću PGI autorizaciju i obavezno vezivanje E.3.3.B na obe istorijske rute. 91.8.C čeka pregled.
+
+Lokalno su ciljano prošli `TestPreparationHistory*` sa Go testnim drajverom, kao i `go build ./...` i `go vet ./...`. U kompletnom `go test ./... -count=1` bez Oracle opt-in-a prošli su `models` i `internal/testsupport/preparationsave`. Windows Application Control blokirao je izvršavanje `cmd/api`, `repository/oraclerepo`, `token` i `util` u tom prolazu. Ponoviti kompletnu izolovanu Go regresiju i odvojeni Oracle read-only precheck na poslovnom računaru.
+
+### 91.8.C — HTTP i frontend pregleda istorije
+
+Dodate su autentifikovane GET rute /mesecni/priprema/istorija i /mesecni/priprema/istorija/vrednosti. Obe koriste postojeću PGI autorizaciju, obavezno vezivanje identiteta E.3.3.B i read-only repository proveru pripadnosti. Kursor je vezan za pun ciljni ključ. Primenjeni su no-store, stabilni kodovi grešaka i redakcija istorijskih URL-ova u aplikativnim logovima. CLOB vrednosti se učitavaju pojedinačno, bez pristupa drugim istorijskim redovima samo na osnovu njihovog ID-ja.
+
+Frontend dijalog koristi tačnu selekciju, poslovno zaglavlje T1–T4 i lokalno lenjo učitavanje. Istorija ne započinje niti oslobađa zaključavanje, ne menja draft i ne poziva SAVE. Autorizacioni i identity binding HTTP test je kompajliran. Windows Application Control blokirao je pokretanje cmd/api, uključujući ciljanu proveru. U lokalnoj Go regresiji sa isključenim Oracle testovima prošli su repository/oraclerepo i internal/testsupport/preparationsave, dok su cmd/api, models, token i util blokirani. Go build i vet su PASS. Oracle i fixture nisu kontaktirani.
+
+91.8.B/C su prihvaćene u dostavljenom obimu za objavu radi poslovne verifikacije. Završna frontend regresija je Node 80/80, Chromium/interceptor 61/61 i produkcijski build 5/5. 91.7 i 91.8 ostaju formalno otvorene do praktične verifikacije. Zadržati postojeći julski fixture, bez DDL-a, DML-a i čišćenja. Redosled provera je u frontend dokumentu MONTHLY_PREPARATION_HISTORY_PLAN.md.

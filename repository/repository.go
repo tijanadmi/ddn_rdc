@@ -17,6 +17,7 @@ var (
 )
 
 type DatabaseRepo interface {
+	PreparationHistoryReader
 	Connection() *sql.DB
 	//Authenticate(ctx context.Context, username, testPassword string) error
 	GetUserByUsername(ctx context.Context, username string) (*models.User, error)

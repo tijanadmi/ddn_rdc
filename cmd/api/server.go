@@ -177,6 +177,8 @@ func (server *Server) setupRouter() {
 	authRoutes.POST(preparationLockPath+"/release", server.releasePiMMPreparationLock)
 	authRoutes.POST(preparationSavePath, server.savePiMMPreparation)
 	authRoutes.GET(preparationEventTypesPath, server.listPiMMPreparationEventTypes)
+	authRoutes.GET(preparationHistoryPath, server.listPreparationHistory)
+	authRoutes.GET(preparationHistoryValuesPath, server.getPreparationHistoryValues)
 	authRoutes.GET("/mesecnip", server.listPiMMByPage)
 	authRoutes.GET("/mesecnit4", server.listPiMMT4)
 	authRoutes.GET("/mesecnit4p", server.listPiMMT4ByPage)

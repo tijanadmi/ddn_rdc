@@ -55,7 +55,7 @@ func (server *Server) authorizeUser(ctx *gin.Context, requiredRole string) (*mod
 
 func preparationSaveAuthorizationCodes(ctx *gin.Context) bool {
 	return ctx.FullPath() == preparationSavePath && ctx.Request.Method == http.MethodPost ||
-		ctx.FullPath() == preparationEventTypesPath && ctx.Request.Method == http.MethodGet
+		(ctx.FullPath() == preparationEventTypesPath || ctx.FullPath() == preparationHistoryPath || ctx.FullPath() == preparationHistoryValuesPath) && ctx.Request.Method == http.MethodGet
 }
 
 func abortAuthorization(ctx *gin.Context, status int, code, legacyMessage string) {
