@@ -1,0 +1,192 @@
+-- PGI - Monthly preparation production migration
+-- 06_history_sequences_triggers.sql
+-- Draft: 24.12.2026
+-- Execute after creation of both history tables.
+
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+WHENEVER OSERROR EXIT FAILURE ROLLBACK
+
+SET SERVEROUTPUT ON
+SET DEFINE ON
+SET VERIFY OFF
+
+DEFINE PROD_HOST = "__UNCONFIRMED__"
+
+DECLARE
+    v_count NUMBER;
+BEGIN
+    IF '&PROD_HOST' = '__UNCONFIRMED__'
+       OR UPPER(NVL(SYS_CONTEXT('USERENV', 'SERVER_HOST'), '?'))
+          <> UPPER('&PROD_HOST')
+       OR SYS_CONTEXT('USERENV', 'SESSION_USER') <> 'PGI'
+    THEN
+        RAISE_APPLICATION_ERROR(
+            -20001, 'Incorrect database or session user'
+        );
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_count
+    FROM USER_OBJECTS
+    WHERE OBJECT_NAME IN (
+        'PI_DD_HIST_SEQ',
+        'PI_DDD_HIST_SEQ',
+        'PI_DD_HIST_BI',
+        'PI_DDD_HIST_BI'
+    );
+
+    IF v_count <> 0 THEN
+        RAISE_APPLICATION_ERROR(
+            -20002, 'History sequences or triggers already exist'
+        );
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_count
+    FROM USER_CONSTRAINTS
+    WHERE CONSTRAINT_NAME IN (
+        'PI_DD_HIST_PK',
+        'PI_DDD_HIST_PK'
+    )
+      AND STATUS = 'ENABLED'
+      AND VALIDATED = 'VALIDATED';
+
+    IF v_count <> 2 THEN
+        RAISE_APPLICATION_ERROR(
+            -20003, 'History table creation not completed'
+        );
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_count
+    FROM PGI.PI_DD_HIST;
+
+    IF v_count <> 0 THEN
+        RAISE_APPLICATION_ERROR(
+            -20004, 'Item history is not empty'
+        );
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_count
+    FROM PGI.PI_DDD_HIST;
+
+    IF v_count <> 0 THEN
+        RAISE_APPLICATION_ERROR(
+            -20005, 'Event history is not empty'
+        );
+    END IF;
+END;
+/
+
+SET DEFINE OFF
+
+PROMPT 01 - Create history sequences
+
+CREATE SEQUENCE PGI.PI_DD_HIST_SEQ
+    START WITH 1
+    MAXVALUE 9999999999999999999999999999
+    MINVALUE 1
+    NOCYCLE
+    CACHE 100
+    NOORDER
+    NOKEEP
+    GLOBAL;
+
+CREATE SEQUENCE PGI.PI_DDD_HIST_SEQ
+    START WITH 1
+    MAXVALUE 9999999999999999999999999999
+    MINVALUE 1
+    NOCYCLE
+    CACHE 100
+    NOORDER
+    NOKEEP
+    GLOBAL;
+
+PROMPT 02 - Create history triggers
+
+CREATE OR REPLACE TRIGGER PGI.PI_DD_HIST_BI
+BEFORE INSERT ON PGI.PI_DD_HIST
+FOR EACH ROW
+BEGIN
+    :NEW.ID := PGI.PI_DD_HIST_SEQ.NEXTVAL;
+END;
+/
+
+SHOW ERRORS TRIGGER PGI.PI_DD_HIST_BI
+
+CREATE OR REPLACE TRIGGER PGI.PI_DDD_HIST_BI
+BEFORE INSERT ON PGI.PI_DDD_HIST
+FOR EACH ROW
+BEGIN
+    :NEW.ID := PGI.PI_DDD_HIST_SEQ.NEXTVAL;
+END;
+/
+
+SHOW ERRORS TRIGGER PGI.PI_DDD_HIST_BI
+
+PROMPT 03 - Validate triggers
+
+DECLARE
+    v_count NUMBER;
+BEGIN
+    SELECT COUNT(*)
+    INTO v_count
+    FROM USER_OBJECTS
+    WHERE OBJECT_NAME IN (
+        'PI_DD_HIST_BI',
+        'PI_DDD_HIST_BI'
+    )
+      AND OBJECT_TYPE = 'TRIGGER'
+      AND STATUS = 'VALID';
+
+    IF v_count <> 2 THEN
+        RAISE_APPLICATION_ERROR(
+            -20006, 'Invalid history triggers'
+        );
+    END IF;
+END;
+/
+
+PROMPT 04 - Backend permissions
+
+GRANT INSERT, SELECT ON PGI.PI_DD_HIST TO TED;
+
+GRANT INSERT, SELECT ON PGI.PI_DDD_HIST TO TED;
+
+PROMPT 05 - Verification
+
+SELECT SEQUENCE_NAME,
+       INCREMENT_BY,
+       CACHE_SIZE,
+       LAST_NUMBER
+FROM USER_SEQUENCES
+WHERE SEQUENCE_NAME IN (
+    'PI_DD_HIST_SEQ',
+    'PI_DDD_HIST_SEQ'
+);
+
+SELECT TRIGGER_NAME, STATUS
+FROM USER_TRIGGERS
+WHERE TRIGGER_NAME IN (
+    'PI_DD_HIST_BI',
+    'PI_DDD_HIST_BI'
+);
+
+SELECT OBJECT_NAME, OBJECT_TYPE, STATUS
+FROM USER_OBJECTS
+WHERE OBJECT_NAME IN (
+    'PI_DD_HIST_BI',
+    'PI_DDD_HIST_BI',
+    'PI_DD_HIST_SEQ',
+    'PI_DDD_HIST_SEQ'
+);
+
+SELECT TABLE_NAME, GRANTEE, PRIVILEGE
+FROM USER_TAB_PRIVS_MADE
+WHERE TABLE_NAME IN (
+    'PI_DD_HIST', 'PI_DDD_HIST'
+)
+AND GRANTEE = 'TED';
+
+PROMPT History sequences and triggers completed.

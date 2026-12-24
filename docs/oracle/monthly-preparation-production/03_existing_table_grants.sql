@@ -1,0 +1,81 @@
+-- PGI - Monthly preparation production migration
+-- 03_existing_table_grants.sql
+-- Draft: 24.12.2026
+-- Execute after migration of PI_PI and PI_DD.
+
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+WHENEVER OSERROR EXIT FAILURE ROLLBACK
+
+SET SERVEROUTPUT ON
+SET DEFINE ON
+SET VERIFY OFF
+
+DEFINE PROD_HOST = "__UNCONFIRMED__"
+
+BEGIN
+    IF '&PROD_HOST' = '__UNCONFIRMED__'
+       OR UPPER(NVL(SYS_CONTEXT('USERENV', 'SERVER_HOST'), '?'))
+          <> UPPER('&PROD_HOST')
+       OR SYS_CONTEXT('USERENV', 'SESSION_USER') <> 'PGI'
+    THEN
+        RAISE_APPLICATION_ERROR(
+            -20001, 'Incorrect database or session user'
+        );
+    END IF;
+END;
+/
+
+SET DEFINE OFF
+
+PROMPT 01 - PI_DD commission permissions
+
+GRANT UPDATE (
+    ID_S_VRPD_ZAM,
+    NAPOMENA_ZAM
+) ON PGI.PI_DD TO TIS_PGI_MES;
+
+GRANT UPDATE (
+    ID_S_VRPD_DV,
+    NAPOMENA_DV,
+    TRAJ_DV
+) ON PGI.PI_DD TO TIS_PGI_MES_DV;
+
+GRANT UPDATE (
+    ID_S_VRPD_VNO,
+    NAPOMENA_VNO,
+    TRAJ_VNO
+) ON PGI.PI_DD TO TIS_PGI_MES_VNO;
+
+PROMPT 02 - PI_DDD backend permissions
+
+GRANT UPDATE (
+    DATIZM,
+    KOM1,
+    KOM2,
+    KOM3,
+    KOM4,
+    KOM5,
+    KOM6,
+    KOM7,
+    KOM8,
+    OPIST4,
+    TEKST
+) ON PGI.PI_DDD TO TED;
+
+PROMPT 03 - Verify column grants
+
+SELECT TABLE_NAME,
+       GRANTEE,
+       COLUMN_NAME,
+       PRIVILEGE
+FROM USER_COL_PRIVS_MADE
+WHERE TABLE_NAME IN ('PI_DD', 'PI_DDD')
+  AND GRANTEE IN (
+      'TED',
+      'TIS_PGI_MES',
+      'TIS_PGI_MES_DV',
+      'TIS_PGI_MES_VNO'
+  )
+ORDER BY TABLE_NAME, GRANTEE, COLUMN_NAME;
+
+PROMPT Existing table grants completed.
