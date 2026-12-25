@@ -119,3 +119,27 @@ SELECT COUNT(*) AS total_pi_dd FROM PGI.PI_DD;
 -- WHERE s.username IN ('PGI','TED') AND s.taddr IS NOT NULL;
 -- SELECT grantee,granted_role FROM dba_role_privs START WITH grantee='TED'
 -- CONNECT BY NOCYCLE PRIOR granted_role=grantee;
+
+-- Monthly report by commission: exact existing definitions, as the object owner.
+SELECT owner, object_name, object_type, status FROM all_objects
+WHERE object_name IN ('PI_MM_V','PI_T4_MM_V','PI_TRAJANJE','V_S_OB','TD_NAZIVI')
+ORDER BY owner, object_name, object_type;
+SELECT owner, table_name, column_name, data_type, data_length, data_precision, data_scale
+FROM all_tab_cols WHERE table_name IN ('PI_MM_V','PI_T4_MM_V','V_S_OB','S_VRPD')
+ORDER BY owner, table_name, column_id;
+SELECT owner, name, type, referenced_owner, referenced_name, referenced_type
+FROM all_dependencies WHERE name IN ('PI_MM_V','PI_T4_MM_V','PI_TRAJANJE','TD_NAZIVI','SLANJE_POGIZV')
+ORDER BY owner, name, referenced_owner, referenced_name;
+SELECT object_name, object_type,
+       DBMS_METADATA.GET_DDL(CASE object_type WHEN 'PACKAGE' THEN 'PACKAGE_SPEC'
+           WHEN 'PACKAGE BODY' THEN 'PACKAGE_BODY' ELSE object_type END, object_name, owner) ddl
+FROM all_objects WHERE owner=SYS_CONTEXT('USERENV','SESSION_USER')
+ AND object_name IN ('PI_MM_V','PI_T4_MM_V','PI_TRAJANJE','V_S_OB','TD_NAZIVI')
+ AND object_type IN ('VIEW','FUNCTION','PACKAGE','PACKAGE BODY');
+-- History lookup: duplicates globally and within point; no active-status filter.
+SELECT ID, COUNT(*) n FROM PGI.S_VRPD GROUP BY ID HAVING COUNT(*) > 1;
+SELECT ID, ID_S_TIPD, COUNT(*) n FROM PGI.S_VRPD GROUP BY ID, ID_S_TIPD HAVING COUNT(*) > 1;
+SELECT ID_S_TIPD, COUNT(*) n, COUNT(NAZIV) named FROM PGI.S_VRPD GROUP BY ID_S_TIPD ORDER BY ID_S_TIPD;
+SELECT table_schema, table_name, grantee, privilege FROM all_tab_privs
+WHERE table_name IN ('S_VRPD','PI_MM_V','PI_T4_MM_V','PI_TRAJANJE','V_S_OB','TD_NAZIVI')
+ORDER BY table_schema, table_name, grantee, privilege;
