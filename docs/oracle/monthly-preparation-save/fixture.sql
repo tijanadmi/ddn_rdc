@@ -227,6 +227,7 @@ BEGIN
     END IF;
     demand(period_input IN ('2099-06', '2099-07'), 'reserved period');
     demand(REGEXP_LIKE(run_id_input, '^[0-9]{14}$'), 'run identifier');
+    demand(action_name <> 'CREATE' OR run_id_input <> '20261221122515', 'legacy run identifier reserved');
     IF action_name NOT IN ('CREATE', 'CLEANUP') THEN
         EXECUTE IMMEDIATE 'SET TRANSACTION READ ONLY';
     END IF;
@@ -239,7 +240,10 @@ BEGIN
     report_date(3) := month_start+14; report_date(4) := month_end-1;
     report_date(5) := month_start+19; report_date(6) := month_start+24;
     FOR i IN 1..group_total LOOP
-        report_date(i) := report_date(i) + (8*3600+12*60+i)/86400;
+        -- Existing approved fixture remains addressable by its original full key.
+        IF action_name <> 'CREATE' AND period_input = '2099-07' AND run_id_input = '20261221122515' THEN
+            report_date(i) := report_date(i) + (8*3600+12*60+i)/86400;
+        END IF;
         DBMS_OUTPUT.PUT_LINE('GROUP|' || i || '|' ||
             TO_CHAR(report_date(i), 'YYYY-MM-DD"T"HH24:MI:SS') || '|' || points(i) || '|' || (90+i));
     END LOOP;

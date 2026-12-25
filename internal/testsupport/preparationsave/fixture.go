@@ -207,6 +207,14 @@ func fixtureItems(groups []Group) []Item {
 const dateTimeLayout = "2006-01-02T15:04:05"
 const sqlDateTime = `'YYYY-MM-DD"T"HH24:MI:SS'`
 
+func fixtureReportDate(month time.Time, day, index int, cfg Config) time.Time {
+	stamp := month.AddDate(0, 0, day-1)
+	if cfg.Period == "2099-07" && cfg.RunID == "20261221122515" {
+		return stamp.Add(8*time.Hour + 12*time.Minute + time.Duration(index+1)*time.Second)
+	}
+	return stamp
+}
+
 // ReadManifest verifies the fixture before a suite acquires its first lock.
 func ReadManifest(ctx context.Context, db Queryer, cfg Config) (*Manifest, error) {
 	if cfg.Period != "2099-06" && cfg.Period != "2099-07" {
@@ -248,7 +256,7 @@ func ReadManifest(ctx context.Context, db Queryer, cfg Config) (*Manifest, error
 	days := []int{5, 10, 15, next.AddDate(0, 0, -1).Day(), 20, 25}
 	points := []int{1, 2, 3, 3, 3, 4}
 	for i, day := range days {
-		stamp := month.AddDate(0, 0, day-1).Add(8*time.Hour + 12*time.Minute + time.Duration(i+1)*time.Second)
+		stamp := fixtureReportDate(month, day, i, cfg)
 		group := Group{stamp.Format(dateTimeLayout), points[i], fmt.Sprint(91 + i)}
 		err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM PGI.PI_DDD
    WHERE DATIZV = TO_DATE(:1,`+sqlDateTime+`) AND ID_S_TIPD = :2 AND ID1 = TO_NUMBER(:3)

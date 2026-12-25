@@ -3,6 +3,7 @@ package preparationsave
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestSaveIntegrationOptIn(t *testing.T) {
@@ -114,5 +115,17 @@ func TestFixtureT3Times(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFixtureReportDateMidnightAndLegacy(t *testing.T) {
+	month, _ := time.Parse("2006-01", "2099-07")
+	current := Config{Period: "2099-07", RunID: "20261225120000"}
+	legacy := Config{Period: "2099-07", RunID: "20261221122515"}
+	if got := fixtureReportDate(month, 5, 0, current).Format(dateTimeLayout); got != "2099-07-05T00:00:00" {
+		t.Fatalf("new fixture date = %s", got)
+	}
+	if got := fixtureReportDate(month, 5, 0, legacy).Format(dateTimeLayout); got != "2099-07-05T08:12:01" {
+		t.Fatalf("legacy fixture date = %s", got)
 	}
 }
