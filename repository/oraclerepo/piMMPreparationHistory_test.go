@@ -122,7 +122,7 @@ func TestPreparationHistoryReadsFullValues(t *testing.T) {
 		require.Contains(t, query, "FROM matching_history h WHERE h.ID = TO_NUMBER(:5)")
 		require.Equal(t, "9999999999999999999", args[3].Value)
 		require.Equal(t, "9999999999999999999999", args[4].Value)
-		return &authRows{columns: make([]string, 4), values: [][]driver.Value{{nil, "empty", text, "content"}}}, nil
+		return &authRows{columns: make([]string, 5), values: [][]driver.Value{{"TEKST", nil, "empty", text, "content"}}}, nil
 	}))
 	defer db.Close()
 	got, err := (&OracleDBRepo{DB: db}).GetPreparationHistoryValues(context.Background(), historyTestTarget(2, "9999999999999999999"), "9999999999999999999999")
@@ -140,4 +140,47 @@ func TestPreparationHistoryReadsFullValues(t *testing.T) {
 		_, err := decodeHistoryLOB(nil, state)
 		require.ErrorIs(t, err, repository.ErrInvalidPreparationHistoryData)
 	}
+}
+
+func TestPreparationHistoryEventTypeLabels(t *testing.T) {
+	for _, column := range []string{"ID_S_VRPD_ZAM", "ID_S_VRPD_DV", "ID_S_VRPD_VNO"} {
+		t.Run(column, func(t *testing.T) {
+			calls := 0
+			db := sql.OpenDB(authQuery(func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				calls++
+				if calls == 1 {
+					return &authRows{columns: make([]string, 5), values: [][]driver.Value{{column, "12", "content", "13", "content"}}}, nil
+				}
+				require.Contains(t, query, "ID_S_TIPD = ids.tipd")
+				require.NotContains(t, query, "STATUS")
+				require.Equal(t, "12", args[0].Value)
+				require.Equal(t, "13", args[1].Value)
+				return &authRows{columns: make([]string, 2), values: [][]driver.Value{{"Плански рад", nil}}}, nil
+			}))
+			defer db.Close()
+			got, err := (&OracleDBRepo{DB: db}).GetPreparationHistoryValues(context.Background(), historyTestTarget(2, "1"), "2")
+			require.NoError(t, err)
+			require.Equal(t, 2, calls)
+			require.Equal(t, "12", *got.Before.Value)
+			require.Equal(t, "Плански рад", *got.Before.Name)
+			require.Equal(t, "13", *got.After.Value)
+			require.Nil(t, got.After.Name)
+		})
+	}
+}
+
+func TestPreparationHistoryEventTypePreservesNullAndSpace(t *testing.T) {
+	calls := 0
+	db := sql.OpenDB(authQuery(func(query string, args []driver.NamedValue) (driver.Rows, error) {
+		calls++
+		require.NotContains(t, query, "PGI.S_VRPD")
+		return &authRows{columns: make([]string, 5), values: [][]driver.Value{{"ID_S_VRPD_DV", nil, "null", " ", "content"}}}, nil
+	}))
+	defer db.Close()
+	got, err := (&OracleDBRepo{DB: db}).GetPreparationHistoryValues(context.Background(), historyTestTarget(2, "1"), "2")
+	require.NoError(t, err)
+	require.Equal(t, 1, calls)
+	require.Nil(t, got.Before.Value)
+	require.Equal(t, " ", *got.After.Value)
+	require.Nil(t, got.After.Name)
 }

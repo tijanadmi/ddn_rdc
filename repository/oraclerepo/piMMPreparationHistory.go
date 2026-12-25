@@ -199,16 +199,16 @@ func (m *OracleDBRepo) GetPreparationHistoryValues(ctx context.Context, target m
 	if !validPreparationSaveID(historyID, 38) {
 		return result, repository.ErrInvalidPreparationHistory
 	}
-	source, args, err := preparationHistorySource(target, "h.ID, h.STARA_VREDNOST, h.NOVA_VREDNOST")
+	source, args, err := preparationHistorySource(target, "h.ID, h.NAZIV_POLJA, h.STARA_VREDNOST, h.NOVA_VREDNOST")
 	if err != nil {
 		return result, err
 	}
 	query := source + `
- SELECT h.STARA_VREDNOST, ` + historyLOBState("h.STARA_VREDNOST") + `, h.NOVA_VREDNOST, ` + historyLOBState("h.NOVA_VREDNOST") + `
+ SELECT h.NAZIV_POLJA, h.STARA_VREDNOST, ` + historyLOBState("h.STARA_VREDNOST") + `, h.NOVA_VREDNOST, ` + historyLOBState("h.NOVA_VREDNOST") + `
  FROM matching_history h WHERE h.ID = TO_NUMBER(:` + strconv.Itoa(len(args)+1) + `)`
 	var before, after *string
-	var beforeState, afterState string
-	err = m.DB.QueryRowContext(ctx, query, append(args, historyID)...).Scan(&before, &beforeState, &after, &afterState)
+	var column, beforeState, afterState string
+	err = m.DB.QueryRowContext(ctx, query, append(args, historyID)...).Scan(&column, &before, &beforeState, &after, &afterState)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, repository.ErrPreparationHistoryNotFound
 	}
@@ -222,6 +222,28 @@ func (m *OracleDBRepo) GetPreparationHistoryValues(ctx context.Context, target m
 	result.After, err = decodeHistoryLOB(after, afterState)
 	if err != nil {
 		return models.PreparationHistoryValues{}, err
+	}
+	if column == "ID_S_VRPD_ZAM" || column == "ID_S_VRPD_DV" || column == "ID_S_VRPD_VNO" {
+		// Resolve both historical IDs in one read, including inactive codes.
+		// A duplicate or missing lookup is ambiguous and leaves the raw ID visible.
+		lookupID := func(value models.PreparationHistoryValue) *string {
+			if value.Value != nil && validPreparationSaveID(*value.Value, 38) {
+				return value.Value
+			}
+			return nil
+		}
+		oldID, newID := lookupID(result.Before), lookupID(result.After)
+		if oldID != nil || newID != nil {
+			const lookup = `WITH ids AS (SELECT TO_NUMBER(:1) old_id, TO_NUMBER(:2) new_id, :3 tipd FROM dual) SELECT
+                CASE WHEN COUNT(CASE WHEN ID = ids.old_id THEN 1 END) = 1
+                     THEN MAX(CASE WHEN ID = ids.old_id THEN NAZIV END) END,
+                CASE WHEN COUNT(CASE WHEN ID = ids.new_id THEN 1 END) = 1
+                     THEN MAX(CASE WHEN ID = ids.new_id THEN NAZIV END) END
+                FROM PGI.S_VRPD CROSS JOIN ids WHERE ID_S_TIPD = ids.tipd AND ID IN (ids.old_id, ids.new_id)`
+			if err := m.DB.QueryRowContext(ctx, lookup, oldID, newID, target.Key.Tipd).Scan(&result.Before.Name, &result.After.Name); err != nil {
+				return models.PreparationHistoryValues{}, err
+			}
+		}
 	}
 	result.ID = historyID
 	return result, nil

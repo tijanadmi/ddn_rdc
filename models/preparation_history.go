@@ -21,6 +21,7 @@ type PreparationHistoryValueSummary struct {
 type PreparationHistoryValue struct {
 	State string  `json:"stanje"`
 	Value *string `json:"vrednost"`
+	Name  *string `json:"naziv,omitempty"`
 }
 
 type PreparationHistoryChange struct {
