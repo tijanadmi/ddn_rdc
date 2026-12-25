@@ -553,6 +553,7 @@ type PiMMT4 struct {
 }
 
 type ListPiMMParams struct {
+	Kom       string `json:"komisija"`
 	StartDate string `json:"start_date"`
 	EndDate   string `json:"end_date"`
 	Tipd      int    `json:"tipd"`
@@ -560,6 +561,7 @@ type ListPiMMParams struct {
 }
 
 type ListPiMMParamsByPage struct {
+	Kom       string `json:"komisija"`
 	StartDate string `json:"start_date"`
 	EndDate   string `json:"end_date"`
 	Tipd      int    `json:"tipd"`
@@ -568,11 +570,13 @@ type ListPiMMParamsByPage struct {
 	Offset    int32  `json:"offset"`
 }
 type ListPiMMT4Params struct {
+	Kom       string `json:"komisija"`
 	StartDate string `json:"start_date"`
 	EndDate   string `json:"end_date"`
 }
 
 type ListPiMMT4ParamsByPage struct {
+	Kom       string `json:"komisija"`
 	StartDate string `json:"start_date"`
 	EndDate   string `json:"end_date"`
 	Limit     int32  `json:"limit"`

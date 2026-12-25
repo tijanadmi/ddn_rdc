@@ -8,6 +8,7 @@ import (
 )
 
 type listPiMmRequest struct {
+	Kom       string `form:"komisija" binding:"omitempty,oneof=0 1 2 3 4 5 6 7 8"`
 	StartDate string `form:"start_date" binding:"required"`
 	EndDate   string `form:"end_date" binding:"required"`
 	TipD      int    `form:"tipd" binding:"required,min=1"`
@@ -15,6 +16,7 @@ type listPiMmRequest struct {
 }
 
 type listPiMmByPageRequest struct {
+	Kom       string `form:"komisija" binding:"omitempty,oneof=0 1 2 3 4 5 6 7 8"`
 	StartDate string `form:"start_date" binding:"required"`
 	EndDate   string `form:"end_date" binding:"required"`
 	TipD      int    `form:"tipd" binding:"required,min=1"`
@@ -24,11 +26,13 @@ type listPiMmByPageRequest struct {
 }
 
 type listPiMmT4Request struct {
+	Kom       string `form:"komisija" binding:"omitempty,oneof=0 1 2 3 4 5 6 7 8"`
 	StartDate string `form:"start_date" binding:"required"`
 	EndDate   string `form:"end_date" binding:"required"`
 }
 
 type listPiMmT4ByPageRequest struct {
+	Kom       string `form:"komisija" binding:"omitempty,oneof=0 1 2 3 4 5 6 7 8"`
 	StartDate string `form:"start_date" binding:"required"`
 	EndDate   string `form:"end_date" binding:"required"`
 	PageID    int32  `form:"page_id" binding:"required,min=1"`
@@ -54,6 +58,7 @@ func (server *Server) listPiMM(ctx *gin.Context) {
 	}
 
 	arg := models.ListPiMMParams{
+		Kom:       req.Kom,
 		StartDate: req.StartDate,
 		EndDate:   req.EndDate,
 		Tipd:      req.TipD,
@@ -81,6 +86,7 @@ func (server *Server) listPiMMT4(ctx *gin.Context) {
 	}
 
 	arg := models.ListPiMMT4Params{
+		Kom:       req.Kom,
 		StartDate: req.StartDate,
 		EndDate:   req.EndDate,
 	}
@@ -106,6 +112,7 @@ func (server *Server) listPiMMT4ByPage(ctx *gin.Context) {
 	}
 
 	arg := models.ListPiMMT4ParamsByPage{
+		Kom:       req.Kom,
 		StartDate: req.StartDate,
 		EndDate:   req.EndDate,
 		Limit:     req.PageSize,
@@ -133,6 +140,7 @@ func (server *Server) listPiMMByPage(ctx *gin.Context) {
 	}
 
 	arg := models.ListPiMMParamsByPage{
+		Kom:       req.Kom,
 		StartDate: req.StartDate,
 		EndDate:   req.EndDate,
 		Tipd:      req.TipD,

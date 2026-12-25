@@ -3,6 +3,7 @@ package oraclerepo
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/tijanadmi/ddn_rdc/models"
 )
@@ -25,6 +26,7 @@ SELECT
     to_char(PI_DD.VREPOC,'dd.mm.yyyy HH24:MI') AS VREPOC,
     to_char(PI_DD.VREZAV,'dd.mm.yyyy HH24:MI') AS VREZAV,
     PI_TRAJANJE.VREME_DHM(PI_DD.VREZAV, PI_DD.VREPOC, PI_DDD.DATIZV) AS TRAJ,
+    CAST(NULL AS VARCHAR2(8)) AS TRAJ_CORRECTION,
     UPPER(
         CASE
             WHEN V_S_OB.TIPOB IN (8,9,4,10)
@@ -49,7 +51,7 @@ JOIN PI_DD
 LEFT JOIN V_S_OB
   ON PI_DD.OB_ID = V_S_OB.OB_ID
  AND PI_DD.ID_TIPOB = V_S_OB.TIPOB
-WHERE PI_DDD.DATIZV BETWEEN TO_DATE(:1,'dd.mm.yyyy') AND TO_DATE(:2,'dd.mm.yyyy')
+WHERE PI_DDD.DATIZV >= TO_DATE(:1,'dd.mm.yyyy') AND PI_DDD.DATIZV < TO_DATE(:2,'dd.mm.yyyy') + 1
   AND PI_DDD.ID_S_TIPD LIKE :3
   AND (
         (:4 = '0' AND (
@@ -72,6 +74,28 @@ WHERE PI_DDD.DATIZV BETWEEN TO_DATE(:1,'dd.mm.yyyy') AND TO_DATE(:2,'dd.mm.yyyy'
 ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC
 `
 
+	// The query fragments are selected only from the fixed commission codes.
+	// Keep the existing all-commission report and T4 semantics unchanged.
+	correction := ""
+	duration := ""
+	switch arg.Kom {
+	case "2":
+		correction = "ID_S_VRPD_ZAM"
+	case "3":
+		correction, duration = "ID_S_VRPD_VNO", "TRAJ_VNO"
+	case "4":
+		correction, duration = "ID_S_VRPD_DV", "TRAJ_DV"
+	}
+	if correction != "" {
+		query = strings.Replace(query, "PI_DD.ID_S_VRPD,'Q') AS VRSTA_DOG",
+			"CASE WHEN PI_DDD.ID_S_TIPD IN (1,2,3) THEN NVL(PI_DD."+correction+",PI_DD.ID_S_VRPD) ELSE PI_DD.ID_S_VRPD END,'Q') AS VRSTA_DOG", 1)
+	}
+	if duration != "" {
+		query = strings.Replace(query, "PI_TRAJANJE.VREME_DHM(PI_DD.VREZAV, PI_DD.VREPOC, PI_DDD.DATIZV) AS TRAJ",
+			"CASE WHEN PI_DDD.ID_S_TIPD IN (1,2,3) THEN PI_DD.TRAJ ELSE PI_TRAJANJE.VREME_DHM(PI_DD.VREZAV, PI_DD.VREPOC, PI_DDD.DATIZV) END AS TRAJ", 1)
+		query = strings.Replace(query, "CAST(NULL AS VARCHAR2(8)) AS TRAJ_CORRECTION",
+			"CASE WHEN PI_DDD.ID_S_TIPD IN (1,2,3) THEN PI_DD."+duration+" END AS TRAJ_CORRECTION", 1)
+	}
 	tipdParam := "%"
 	if arg.Tipd != 0 {
 		tipdParam = fmt.Sprintf("%d", arg.Tipd)
@@ -118,6 +142,7 @@ ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC
 			&row.Vrepoc,
 			&row.Vrezav,
 			&row.Traj,
+			&row.TrajCorrection,
 			&row.Objekat,
 			&row.Polje,
 			&row.ImePolja,
@@ -131,6 +156,15 @@ ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC
 		)
 		if err != nil {
 			return nil, err
+		}
+
+		if row.TrajCorrection != "" {
+			if arg.Kom == "3" {
+				row.TrajCommission = "VN"
+			}
+			if arg.Kom == "4" {
+				row.TrajCommission = "DV"
+			}
 		}
 
 		// TIPD GROUP

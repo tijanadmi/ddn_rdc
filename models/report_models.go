@@ -34,6 +34,8 @@ type DetailRow struct {
 	Vrepoc         string
 	Vrezav         string
 	Traj           string
+	TrajCorrection string
+	TrajCommission string
 	Objekat        string
 	Polje          string
 	ImePolja       string

@@ -20,13 +20,13 @@ type TableLayout interface {
 }
 
 const (
-	tableCellHeight      = 4.25
-	tableHeaderHeight    = 2 * tableCellHeight
-	tableRowHeight       = 2 * tableCellHeight
-	eventTextLineHeight  = 4.0
-	eventTextTopGap      = 1.0
-	eventTextBottomGap   = 2.0
-	tipdHeadingHeight    = 8.0
+	tableCellHeight     = 4.25
+	tableHeaderHeight   = 2 * tableCellHeight
+	tableRowHeight      = 2 * tableCellHeight
+	eventTextLineHeight = 4.0
+	eventTextTopGap     = 1.0
+	eventTextBottomGap  = 2.0
+	tipdHeadingHeight   = 8.0
 )
 
 /*Layout za TAČKU 1 i 3*/
@@ -120,7 +120,7 @@ func (l TableLayoutT2) DrawRow(pdf *gofpdf.Fpdf, r models.DetailRow, idx int) {
 	// RED 2
 	pdf.CellFormat(6, tableCellHeight, "", "", 0, "", false, 0, "")
 	pdf.CellFormat(24, tableCellHeight, r.Vrezav, "", 0, "", false, 0, "")
-	pdf.CellFormat(14, tableCellHeight, "", "", 0, "", false, 0, "")
+	drawCorrectedDuration(pdf, r)
 	pdf.CellFormat(70, tableCellHeight, polje, "", 0, "", false, 0, "")
 	pdf.CellFormat(30, tableCellHeight, "", "", 0, "", false, 0, "")
 	pdf.CellFormat(54, tableCellHeight, "", "", 1, "", false, 0, "")
@@ -276,8 +276,6 @@ func getTipdRenderer(tipd string) TipdRenderer {
 		}
 	}
 }
-
-
 
 func GeneratePiMMReportPDF(report *models.Report) ([]byte, error) {
 
@@ -576,7 +574,7 @@ func tableRow(pdf *gofpdf.Fpdf, r models.DetailRow, idx int) {
 	// RED 2
 	pdf.CellFormat(6, tableCellHeight, "", "", 0, "", false, 0, "")
 	pdf.CellFormat(24, tableCellHeight, r.Vrezav, "", 0, "", false, 0, "")
-	pdf.CellFormat(14, tableCellHeight, "", "", 0, "", false, 0, "")
+	drawCorrectedDuration(pdf, r)
 	pdf.CellFormat(60, tableCellHeight, polje, "", 0, "", false, 0, "")
 	pdf.CellFormat(12, tableCellHeight, "", "", 0, "", false, 0, "")
 	pdf.CellFormat(30, tableCellHeight, "", "", 0, "", false, 0, "")
@@ -621,4 +619,19 @@ func max(nums ...int) int {
 		}
 	}
 	return m
+}
+
+func drawCorrectedDuration(pdf *gofpdf.Fpdf, row models.DetailRow) {
+	label := ""
+	if row.TrajCorrection != "" {
+		label = row.TrajCommission + ": " + row.TrajCorrection
+	}
+	// Preserve row geometry and the full correction, including 00:00.
+	size := 7.0
+	for pdf.GetStringWidth(label) > 12 && size > 4 {
+		size -= 0.25
+		pdf.SetFontSize(size)
+	}
+	pdf.CellFormat(14, tableCellHeight, label, "", 0, "C", false, 0, "")
+	pdf.SetFontSize(7)
 }

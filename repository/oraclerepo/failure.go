@@ -9,6 +9,13 @@ import (
 	"github.com/tijanadmi/ddn_rdc/models"
 )
 
+func monthlyReportCommission(code string) string {
+	if len(code) == 1 && code[0] >= '1' && code[0] <= '8' {
+		return code
+	}
+	return "0"
+}
+
 func (m *OracleDBRepo) GetPiMMByParams(ctx context.Context, arg models.ListPiMMParams) ([]*models.PiMM, int, error) {
 
 	fupParam := "%"
@@ -115,7 +122,7 @@ func (m *OracleDBRepo) GetPiMMByParams(ctx context.Context, arg models.ListPiMMP
 					FUP,
 					COUNT(*) OVER () AS TOTAL_COUNT   
 					from pgi.pi_mm_v
-					where DATIZV  BETWEEN to_date(:1,'dd.mm.yyyy') AND to_date(:2,'dd.mm.yyyy') 
+					where DATIZV >= TO_DATE(:1,'dd.mm.yyyy') AND DATIZV < TO_DATE(:2,'dd.mm.yyyy') + 1
    					AND TIPD LIKE UPPER(:3)
 					AND FUP LIKE UPPER(:4)
 					AND (
@@ -139,7 +146,7 @@ func (m *OracleDBRepo) GetPiMMByParams(ctx context.Context, arg models.ListPiMMP
    					order by DATIZV,id1,id2`
 
 	// fmt.Println(arg.Ind, arg.Mrc, arg.StartDate, arg.EndDate, arg.Offset,arg.Limit)
-	rows, err := m.DB.QueryContext(ctx, query, arg.StartDate, arg.EndDate, arg.Tipd, fupParam, "0", "0", "0")
+	rows, err := m.DB.QueryContext(ctx, query, arg.StartDate, arg.EndDate, arg.Tipd, fupParam, monthlyReportCommission(arg.Kom), monthlyReportCommission(arg.Kom), monthlyReportCommission(arg.Kom))
 
 	//fmt.Println(arg.StartDate, arg.EndDate, arg.Tipd)
 	if err != nil {
@@ -372,7 +379,7 @@ func (m *OracleDBRepo) GetPiMMByParamsByPage(ctx context.Context, arg models.Lis
 					FUP,
 					COUNT(*) OVER () AS TOTAL_COUNT  
 					from pgi.pi_mm_v
-					where DATIZV  BETWEEN to_date(:1,'dd.mm.yyyy') AND to_date(:2,'dd.mm.yyyy') 
+					where DATIZV >= TO_DATE(:1,'dd.mm.yyyy') AND DATIZV < TO_DATE(:2,'dd.mm.yyyy') + 1
    					AND TIPD LIKE UPPER(:3)
 					AND FUP LIKE UPPER(:4)
 					AND (
@@ -397,7 +404,7 @@ func (m *OracleDBRepo) GetPiMMByParamsByPage(ctx context.Context, arg models.Lis
 					OFFSET :8 ROWS FETCH NEXT :9 ROWS ONLY`
 
 	// fmt.Println(arg.Ind, arg.Mrc, arg.StartDate, arg.EndDate, arg.Offset,arg.Limit)
-	rows, err := m.DB.QueryContext(ctx, query, arg.StartDate, arg.EndDate, arg.Tipd, fupParam, "0", "0", "0", arg.Offset, arg.Limit)
+	rows, err := m.DB.QueryContext(ctx, query, arg.StartDate, arg.EndDate, arg.Tipd, fupParam, monthlyReportCommission(arg.Kom), monthlyReportCommission(arg.Kom), monthlyReportCommission(arg.Kom), arg.Offset, arg.Limit)
 	if err != nil {
 		fmt.Println("Pogresan upit ili nema rezultata upita")
 		return nil, 0, err
