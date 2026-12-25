@@ -771,3 +771,26 @@ Git diff --check PASS uz LF/CRLF upozorenja. Go izvor nije menjan, pa Go regresi
 ### Produkcijski obuhvat B — statički pregled
 
 Svih šest radnih migracionih skripti u docs/oracle/monthly-preparation-production pregledano. Zaštite identiteta dopunjene i ostaju blokirane, četiri sekvence ograničene na NUMBER(19), dodate SQLBLANKLINES i VALID/ENABLED provere i preflight direktnog REFERENCES i kolizije ograničenja. Lokalna statička provera svih šest guard-ova PASS. README, inventory.sql i postcheck.sql pripremljeni. Stvarna Oracle sintaksa, DDL, prava i kapacitet čekaju poslovnu verifikaciju i odobrenje. Nije menjana Go implementacija.
+
+## Poslovna verifikacija 25.12.2026.
+
+Na poslovnom računaru, frontend f1d87bf i backend 6088a9f, EMSDB19CTEST: Go test/build/vet PASS, Node 80/80 PASS, Chromium/interceptor 61/61 PASS, svih pet produkcijskih buildova i Git diff provere PASS. Usaglašene dimenzije, boje i ikone komandi, dijalozi u obe teme i stalno vidljive akcije odobreni su. Prvi klik nakon povratka fokusa, otvaranje uputstva u novoj kartici, PDF/print preview i očuvanje lokalne izmene TEST_UI_GUIDE, selekcije i lock-a po povratku PASS.
+
+Julski fixture 2099-07, RUN_ID 20261221122515: PI_DD_HIST 19, PI_DDD_HIST 9, ukupno lock slogova 0, aktivno 0. Dodatna istorija nastala je tokom demonstracije korisniku. Fixture ostaje sačuvan. Ne pokretati mutirajuće testove nad postojećim izmenjenim fixture-om niti cleanup bez odobrenja.
+
+91.7 je praktično verifikovana i korisnički odobrena. 91.8 ostaje otvorena do završne korisničke potvrde prikaza naziva vrste događaja. R01–R07, PRE-01–PRE-03 i produkcijski proxy ostaju evidentirani. Uputstvo 1.0 odobreno za upotrebu; S_KOM oznake UP, ZAM, VN, DV, TSU, TK, ..., AUT potvrđene, bez izmišljanja punih naziva. Zadržati demonstracione ilustracije i anonimnu dostupnost statičkog uputstva; pre poverljivog sadržaja uvesti zaštitu.
+
+Nove korekcije: istorija vrste događaja vraća opcioni naziv uz originalni decimalni ID za obe vrednosti, bez STATUS filtera; nepoznat/višeznačan ID ostaje vidljiv, null/razmak ne menjaju semantiku. Oracle potvrda jedinstvenosti ID/ID_S_TIPD i privilegije predstoji. Novi fixture DATIZV u ponoć; postojeći julski manifest zadržava pun originalni ključ. SQL i Go helper su usaglašeni za konkretni zadržani run ID. Nema Oracle mutacija.
+
+Mesečni izveštaj po komisijama ostaje na zasebnoj razvojnoj grani feature/pgi-monthly-report-commission. Ekranske korekcije, zbirni proračuni i Oracle potvrda predstoje.
+
+Predprodukcijska kontrola PDF-a: postojeći /reports/pi-mm/pdf registrovan je izvan JWT grupe; stvarnu zaštitu direktnog pristupa proveriti u ciljnom okruženju i usaglasiti zaštitu pre objavljivanja komisijskih korekcija. Zajednička autentifikacija nije menjana.
+
+### Lokalne provere 25.12.2026.
+
+- Istorijski kombinovani lokalni ciklus pre razdvajanja: Node 81/81 i Chromium/interceptor 62/62 PASS. Nezavisna main regresija se evidentira odvojeno.
+- Produkcijski build svih pet aplikacija PASS nakon uputstva i istorije; završni PGI build nakon komisijske selekcije PASS. Poznata upozorenja o veličini paketa ostaju neblokirajuća.
+- Uputstvo 1.0 renderovano i svih 15 stranica pregledano, numeracija i ćirilica PASS. Šest demonstracionih ilustracija identično izvorima. Dev i production preview direktni URL-ovi HTML/PDF PASS; public i build kopije identične.
+- Go kompletna regresija sa TIS_ORACLE_TEST=0: cmd/api, repository/oraclerepo, internal/testsupport/preparationsave, models i token PASS, util BLOCKED (Windows Application Control); go build i vet PASS. Dodatni ciljani repository test PASS, sintetički test PDF renderovanja BLOCKED (Windows Application Control), vet PASS. Nije menjana sigurnosna politika. Ponoviti kompletan Go test i PDF test na poslovnom računaru.
+- Git diff --check oba repozitorijuma PASS uz poznata LF/CRLF upozorenja. Originalno uputstvo untracked, SHA-256 4F3F461C5450B67C09620B982C66242037C13685B344E5CA1A025CC22A6DDAC8.
+- Oracle operacije, mutirajući testovi, fixture cleanup, commit i push nisu izvršeni. Ekranska korekcija vrste/trajanja i zbirni proračuni ostaju otvoreni do dostavljanja stvarnih Oracle definicija; ne puštati delimičan mesečni izveštaj u produkciju.
