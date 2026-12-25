@@ -78,7 +78,9 @@ func (server *Server) setupRouter() {
 	router.POST("/users/logout", server.logoutUser)
 	router.GET("/users/logout-status", logoutStatus)
 	router.POST("/tokens/renew_access", server.renewAccessToken)
-	router.GET("/reports/pi-mm/pdf", server.getPiMMReportPDF)
+	router.GET("/reports/pi-mm/pdf", func(ctx *gin.Context) {
+		ctx.Header("Cache-Control", "no-store")
+	}, authMiddleware(server.tokenMaker), server.getPiMMReportPDF)
 	router.GET("/getshemepdf/:id", server.getShemaPDF)
 	router.GET("/reports/smena/:id/pdf", server.getIzvSmenaPDF)
 
