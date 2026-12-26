@@ -70,17 +70,18 @@ func (server *Server) setupRouter() {
 		// AllowOrigins: []string{"http://192.168.36.188", "http://192.168.29.68:5173", "http://localhost:5173", "http://192.168.72.147:4000"},
 		// AllowOrigins:     []string{"http://localhost:5173"},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", preparationIdentityHeader},
-		ExposeHeaders:    []string{"Content-Length"},
+		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", preparationIdentityHeader, reportIdentityHeader},
+		ExposeHeaders:    []string{"Content-Length", reportIdentityHeader},
 		AllowCredentials: true,
 	}))
 	router.POST("/users/login", server.loginUser)
 	router.POST("/users/logout", server.logoutUser)
 	router.GET("/users/logout-status", logoutStatus)
 	router.POST("/tokens/renew_access", server.renewAccessToken)
-	router.GET("/reports/pi-mm/pdf", func(ctx *gin.Context) {
+	monthlyReportRoutes := router.Group("/").Use(func(ctx *gin.Context) {
 		ctx.Header("Cache-Control", "no-store")
-	}, authMiddleware(server.tokenMaker), server.getPiMMReportPDF)
+	}, authMiddleware(server.tokenMaker), server.authorizePGIMonthlyReport())
+	monthlyReportRoutes.GET("/reports/pi-mm/pdf", server.getPiMMReportPDF)
 	router.GET("/getshemepdf/:id", server.getShemaPDF)
 	router.GET("/reports/smena/:id/pdf", server.getIzvSmenaPDF)
 
@@ -168,7 +169,7 @@ func (server *Server) setupRouter() {
 	authRoutes.GET("/interruptionofusers_all", server.listAllDDNInterruptionOfDeliveryK)
 	authRoutes.GET("/interruptionofusers_excel", server.listExcelDDNInterruptionOfDeliveryK)
 
-	authRoutes.GET("/mesecni", server.listPiMM)
+	monthlyReportRoutes.GET("/mesecni", server.listPiMM)
 	router.GET("/mesecni/priprema/komisije", func(ctx *gin.Context) {
 		ctx.Header("Cache-Control", "no-store")
 	}, authMiddleware(server.tokenMaker), server.getPiMMPreparationCommissions)
@@ -181,9 +182,9 @@ func (server *Server) setupRouter() {
 	authRoutes.GET(preparationEventTypesPath, server.listPiMMPreparationEventTypes)
 	authRoutes.GET(preparationHistoryPath, server.listPreparationHistory)
 	authRoutes.GET(preparationHistoryValuesPath, server.getPreparationHistoryValues)
-	authRoutes.GET("/mesecnip", server.listPiMMByPage)
-	authRoutes.GET("/mesecnit4", server.listPiMMT4)
-	authRoutes.GET("/mesecnit4p", server.listPiMMT4ByPage)
+	monthlyReportRoutes.GET("/mesecnip", server.listPiMMByPage)
+	monthlyReportRoutes.GET("/mesecnit4", server.listPiMMT4)
+	monthlyReportRoutes.GET("/mesecnit4p", server.listPiMMT4ByPage)
 
 	authRoutes.GET("/dnevni", server.listPiDD)
 	authRoutes.GET("/dnevnip", server.listPiDDByPage)
