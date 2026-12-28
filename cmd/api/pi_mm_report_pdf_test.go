@@ -87,6 +87,7 @@ func TestPiMMReportPDFProtection(t *testing.T) {
 			server, err := NewServer(util.Config{TokenSymmetricKey: "test-key-for-pdf-route-authorization"}, store)
 			require.NoError(t, err)
 			request := httptest.NewRequest(http.MethodGet, path+tt.query, nil)
+			request.Header.Set(reportIdentityHeader, "7")
 			raw := tt.cookie
 			switch tt.cookie {
 			case "access", "expired", "refresh":
@@ -125,24 +126,32 @@ func TestPiMMReportPDFSuccess(t *testing.T) {
 	require.NoError(t, err)
 	raw, _, err := server.tokenMaker.CreateToken(7, "test", nil, token.Access, time.Minute)
 	require.NoError(t, err)
-	for commission := 0; commission <= 8; commission++ {
-		request := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/reports/pi-mm/pdf?start_date=01.03.2020&end_date=31.03.2020&tipd=1&komisija=%d", commission), nil)
-		request.AddCookie(&http.Cookie{Name: "access_token", Value: raw})
-		if commission != 0 {
-			request.Header.Set(reportIdentityHeader, "7")
-		}
-		response := httptest.NewRecorder()
-		server.router.ServeHTTP(response, request)
-		require.Equal(t, http.StatusOK, response.Code)
-		require.Equal(t, "no-store", response.Header().Get("Cache-Control"))
-		require.Equal(t, "application/pdf", response.Header().Get("Content-Type"))
-		require.Contains(t, response.Header().Get("Content-Disposition"), "inline")
-		require.True(t, len(response.Body.Bytes()) > 4 && string(response.Body.Bytes()[:4]) == "%PDF")
-		if commission != 0 {
-			require.Equal(t, "7", response.Header().Get(reportIdentityHeader))
+	for _, binding := range []struct {
+		name  string
+		value string
+	}{
+		{"direct URL", ""},
+		{"bound application download", "7"},
+	} {
+		for commission := 0; commission <= 8; commission++ {
+			t.Run(fmt.Sprintf("%s/commission_%d", binding.name, commission), func(t *testing.T) {
+				request := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s?start_date=01.03.2020&end_date=31.03.2020&tipd=1&komisija=%d", monthlyReportPDFPath, commission), nil)
+				request.AddCookie(&http.Cookie{Name: "access_token", Value: raw})
+				if binding.value != "" {
+					request.Header.Set(reportIdentityHeader, binding.value)
+				}
+				response := httptest.NewRecorder()
+				server.router.ServeHTTP(response, request)
+				require.Equal(t, http.StatusOK, response.Code)
+				require.Equal(t, "no-store", response.Header().Get("Cache-Control"))
+				require.Equal(t, "application/pdf", response.Header().Get("Content-Type"))
+				require.Contains(t, response.Header().Get("Content-Disposition"), "inline")
+				require.True(t, len(response.Body.Bytes()) > 4 && string(response.Body.Bytes()[:4]) == "%PDF")
+				require.Equal(t, binding.value, response.Header().Get(reportIdentityHeader))
+			})
 		}
 	}
-	require.Equal(t, 9, store.calls)
+	require.Equal(t, 18, store.calls)
 }
 
 func TestPGIMonthlyReportAuthorization(t *testing.T) {
@@ -188,11 +197,58 @@ func TestPGIMonthlyReportAuthorization(t *testing.T) {
 				}
 				res := httptest.NewRecorder()
 				server.router.ServeHTTP(res, req)
-				require.Equal(t, tc.want, res.Code)
+				want := tc.want
+				if strings.HasPrefix(route, monthlyReportPDFPath+"?") &&
+					(tc.name == "duplicate binding" || tc.name == "empty binding") {
+					want = http.StatusBadRequest
+				}
+				require.Equal(t, want, res.Code)
 				require.Equal(t, "no-store", res.Header().Get("Cache-Control"))
 				require.Equal(t, tc.calls, store.calls)
 			})
 		}
+	}
+}
+
+func TestPiMMReportPDFIdentityHeader(t *testing.T) {
+	const query = "?start_date=01.03.2020&end_date=31.03.2020&tipd=1&komisija=8"
+	for _, tc := range []struct {
+		name   string
+		values []string
+		status int
+		code   string
+	}{
+		{"empty header", []string{""}, 400, "invalid_report_identity"},
+		{"non-numeric", []string{"PGI"}, 400, "invalid_report_identity"},
+		{"zero", []string{"0"}, 400, "invalid_report_identity"},
+		{"negative", []string{"-7"}, 400, "invalid_report_identity"},
+		{"leading zero", []string{"07"}, 400, "invalid_report_identity"},
+		{"explicit plus", []string{"+7"}, 400, "invalid_report_identity"},
+		{"whitespace", []string{" 7"}, 400, "invalid_report_identity"},
+		{"overflow", []string{"9223372036854775808"}, 400, "invalid_report_identity"},
+		{"duplicate headers", []string{"7", "7"}, 400, "invalid_report_identity"},
+		{"combined header", []string{"7,7"}, 400, "invalid_report_identity"},
+		{"identity mismatch", []string{"8"}, 409, "report_identity_mismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &pdfReportTestStore{}
+			server, err := NewServer(util.Config{TokenSymmetricKey: "test-key-for-pdf-route-authorization"}, store)
+			require.NoError(t, err)
+			raw, _, err := server.tokenMaker.CreateToken(7, "test", []string{"PGI"}, token.Access, time.Minute)
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodGet, monthlyReportPDFPath+query, nil)
+			req.AddCookie(&http.Cookie{Name: "access_token", Value: raw})
+			for _, value := range tc.values {
+				req.Header.Add(reportIdentityHeader, value)
+			}
+			res := httptest.NewRecorder()
+			server.router.ServeHTTP(res, req)
+			require.Equal(t, tc.status, res.Code)
+			require.JSONEq(t, fmt.Sprintf(`{"code":%q}`, tc.code), res.Body.String())
+			require.Equal(t, "no-store", res.Header().Get("Cache-Control"))
+			require.Empty(t, res.Header().Get(reportIdentityHeader))
+			require.Zero(t, store.calls)
+		})
 	}
 }
 

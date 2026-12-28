@@ -81,7 +81,7 @@ func (server *Server) setupRouter() {
 	monthlyReportRoutes := router.Group("/").Use(func(ctx *gin.Context) {
 		ctx.Header("Cache-Control", "no-store")
 	}, authMiddleware(server.tokenMaker), server.authorizePGIMonthlyReport())
-	monthlyReportRoutes.GET("/reports/pi-mm/pdf", server.getPiMMReportPDF)
+	monthlyReportRoutes.GET(monthlyReportPDFPath, server.getPiMMReportPDF)
 	router.GET("/getshemepdf/:id", server.getShemaPDF)
 	router.GET("/reports/smena/:id/pdf", server.getIzvSmenaPDF)
 

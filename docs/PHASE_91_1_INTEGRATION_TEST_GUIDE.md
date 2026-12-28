@@ -269,6 +269,24 @@ Sa svežom prijavom proveri postojeće rute i korisničke tokove na testnim poda
 
 Očekuj `200` za postojeće liste sa validnim parametrima i testnim grantovima. Za PDF očekuj `200` sa PDF sadržajem kada su testni podaci i zavisnosti raspoloživi. Ta ruta je trenutno javno registrovana. Poredi sadržaj sa postojećim testnim rezultatima, uz korekciju perioda ako testna baza nema navedene podatke.
 
+**Za granu `fix/pgi-pdf-authorization`:** prethodna PDF provera predstavlja istorijski ugovor. Koristi odobreni PGI testni nalog i sledeći postupak umesto prethodnog PDF poziva:
+
+```powershell
+$pdfRoute = '/reports/pi-mm/pdf?start_date=01.03.2020&end_date=31.03.2020&tipd=1&komisija=0'
+$me = Invoke-TestApi '/users/get_user_by_token' -Session $session
+if ($me.StatusCode -ne 200) { throw 'Provera prijave nije uspela.' }
+$profile = $me.Content | ConvertFrom-Json
+if ($profile.user_id -le 0 -or 'PGI' -notin $profile.user_role) { throw 'Potreban je PGI testni nalog.' }
+(Invoke-TestApi $pdfRoute).StatusCode
+(Invoke-TestApi $pdfRoute -Session $session).StatusCode
+$pdf = Invoke-WebRequest -Uri ([uri]::new($apiRoot, $pdfRoute)) -WebSession $session -Headers @{ 'X-PGI-Report-Identity' = [string]$profile.user_id } -SkipHttpErrorCheck -MaximumRedirection 0
+$pdf.StatusCode
+$pdf.Headers['Content-Type']
+$pdf.Headers['Cache-Control']
+```
+
+Očekivano: anonimni zahtev 401, autentifikovani korisnik bez PGI role 403, prijavljeni PGI bez zaglavlja i vezani zahtev 200 sa `application/pdf` i `no-store` kada su testni podaci dostupni. Direktan URL u drugoj kartici istog browsera mora raditi sa važećim access cookie-jem. Ne ispisivati kolačiće ni sadržaj PDF-a. Proveriti i neispravno zaglavlje (400) i kanonski ID drugog korisnika (409), bez izmene prava ili podataka.
+
 U testnom frontendu proveri portal, povratak na prvobitnu stranicu posle login-a, avatar, postojeće PGI prikaze, DDN listovne/Excel prikaze i BI kontrole za odgovarajući testni nalog. Proveri istek access tokena uz važeći refresh, automatsku obnovu, odjavu i ponašanje u dva taba. Zabeleži ako zakašnjeli odgovor neuspelog refresh-a obriše cookie-je novije prijave. DDN upis i autorstvo ostavi za odobren testni fixture i zasebnu proveru. Regresija iz ovog vodiča ne zahteva upis poslovnih podataka.
 
 Na kraju pozovi odjavu sa sesijom koja ima važeće cookie-je:
