@@ -33,7 +33,7 @@ func (m *OracleDBRepo) GetPiMMByParams(ctx context.Context, arg models.ListPiMMP
 				END AS stav,
 					TIPD,
 					to_char(DATIZV,'dd.mm.yyyy'),
-					COALESCE(to_char(ID1), ''),
+					COALESCE(to_char(ID1,'TM9'), ''),
 					COALESCE(to_char(ID2), ''),
    					VREPOC_EXCEL,
    					VREZAV_EXCEL,
@@ -120,6 +120,17 @@ func (m *OracleDBRepo) GetPiMMByParams(ctx context.Context, arg models.ListPiMMP
 					COALESCE(TO_CHAR(ID_Z_TELE_KRAJ_GL2), '') AS ID_Z_TELE_KRAJ_GL2,
 					COALESCE(Z_TELE_KRAJ_GL2, '') AS Z_TELE_KRAJ_GL2,
 					FUP,
+					TO_CHAR(ID_PI_DD,'TM9'),
+					TRAJ_RAW,
+					TO_CHAR(ID_S_VRPD_ZAM,'TM9'),
+					NAZVRPD_ZAM,
+					TO_CHAR(ID_S_VRPD_DV,'TM9'),
+					NAZVRPD_DV,
+					TO_CHAR(ID_S_VRPD_VNO,'TM9'),
+					NAZVRPD_VNO,
+					TRAJ_DV,
+					TRAJ_VNO,
+					TO_CHAR(DATIZV,'YYYY-MM-DD"T"HH24:MI:SS'),
 					COUNT(*) OVER () AS TOTAL_COUNT   
 					from pgi.pi_mm_v
 					where DATIZV >= TO_DATE(:1,'dd.mm.yyyy') AND DATIZV < TO_DATE(:2,'dd.mm.yyyy') + 1
@@ -143,7 +154,7 @@ func (m *OracleDBRepo) GetPiMMByParams(ctx context.Context, arg models.ListPiMMP
             					) = '1'
         					)
   						)
-   					order by DATIZV,id1,id2`
+					order by DATIZV,TIPD,id1,id2,vrepoc,ID_PI_DD`
 
 	// fmt.Println(arg.Ind, arg.Mrc, arg.StartDate, arg.EndDate, arg.Offset,arg.Limit)
 	rows, err := m.DB.QueryContext(ctx, query, arg.StartDate, arg.EndDate, arg.Tipd, fupParam, monthlyReportCommission(arg.Kom), monthlyReportCommission(arg.Kom), monthlyReportCommission(arg.Kom))
@@ -258,6 +269,17 @@ func (m *OracleDBRepo) GetPiMMByParams(ctx context.Context, arg models.ListPiMMP
 			&ue.IdZTeleKrajGl2,
 			&ue.ZTeleKrajGl2,
 			&ue.Fup,
+			&ue.IDPiDD,
+			&ue.TrajRaw,
+			&ue.IDSVrpdZAM,
+			&ue.NazvrpdZAM,
+			&ue.IDSVrpdDV,
+			&ue.NazvrpdDV,
+			&ue.IDSVrpdVNO,
+			&ue.NazvrpdVNO,
+			&ue.TrajDV,
+			&ue.TrajVNO,
+			&ue.DatizvFull,
 			&count,
 		)
 
@@ -265,11 +287,15 @@ func (m *OracleDBRepo) GetPiMMByParams(ctx context.Context, arg models.ListPiMMP
 			return nil, 0, err
 		}
 
+		ue.ResolveMonthlyReportValues(monthlyReportCommission(arg.Kom))
 		ues = append(ues, &ue)
 		totalCount = count
 	}
 
 	//fmt.Println(totalCount)
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 	return ues, totalCount, nil
 }
 
@@ -290,7 +316,7 @@ func (m *OracleDBRepo) GetPiMMByParamsByPage(ctx context.Context, arg models.Lis
 				END AS stav,
 					TIPD,
 					to_char(DATIZV,'dd.mm.yyyy'),
-					COALESCE(to_char(ID1), ''),
+					COALESCE(to_char(ID1,'TM9'), ''),
 					COALESCE(to_char(ID2), ''),
    					VREPOC_EXCEL,
    					VREZAV_EXCEL,
@@ -377,6 +403,17 @@ func (m *OracleDBRepo) GetPiMMByParamsByPage(ctx context.Context, arg models.Lis
 					COALESCE(TO_CHAR(ID_Z_TELE_KRAJ_GL2), '') AS ID_Z_TELE_KRAJ_GL2,
 					COALESCE(Z_TELE_KRAJ_GL2, '') AS Z_TELE_KRAJ_GL2,
 					FUP,
+					TO_CHAR(ID_PI_DD,'TM9'),
+					TRAJ_RAW,
+					TO_CHAR(ID_S_VRPD_ZAM,'TM9'),
+					NAZVRPD_ZAM,
+					TO_CHAR(ID_S_VRPD_DV,'TM9'),
+					NAZVRPD_DV,
+					TO_CHAR(ID_S_VRPD_VNO,'TM9'),
+					NAZVRPD_VNO,
+					TRAJ_DV,
+					TRAJ_VNO,
+					TO_CHAR(DATIZV,'YYYY-MM-DD"T"HH24:MI:SS'),
 					COUNT(*) OVER () AS TOTAL_COUNT  
 					from pgi.pi_mm_v
 					where DATIZV >= TO_DATE(:1,'dd.mm.yyyy') AND DATIZV < TO_DATE(:2,'dd.mm.yyyy') + 1
@@ -400,7 +437,7 @@ func (m *OracleDBRepo) GetPiMMByParamsByPage(ctx context.Context, arg models.Lis
             					) = '1'
         					)
   						)
-   					order by DATIZV,id1,id2,vrepoc
+					order by DATIZV,TIPD,id1,id2,vrepoc,ID_PI_DD
 					OFFSET :8 ROWS FETCH NEXT :9 ROWS ONLY`
 
 	// fmt.Println(arg.Ind, arg.Mrc, arg.StartDate, arg.EndDate, arg.Offset,arg.Limit)
@@ -513,6 +550,17 @@ func (m *OracleDBRepo) GetPiMMByParamsByPage(ctx context.Context, arg models.Lis
 			&ue.IdZTeleKrajGl2,
 			&ue.ZTeleKrajGl2,
 			&ue.Fup,
+			&ue.IDPiDD,
+			&ue.TrajRaw,
+			&ue.IDSVrpdZAM,
+			&ue.NazvrpdZAM,
+			&ue.IDSVrpdDV,
+			&ue.NazvrpdDV,
+			&ue.IDSVrpdVNO,
+			&ue.NazvrpdVNO,
+			&ue.TrajDV,
+			&ue.TrajVNO,
+			&ue.DatizvFull,
 			&count,
 		)
 
@@ -520,9 +568,13 @@ func (m *OracleDBRepo) GetPiMMByParamsByPage(ctx context.Context, arg models.Lis
 			return nil, 0, err
 		}
 
+		ue.ResolveMonthlyReportValues(monthlyReportCommission(arg.Kom))
 		ues = append(ues, &ue)
 		totalCount = count
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 	return ues, totalCount, nil
 }

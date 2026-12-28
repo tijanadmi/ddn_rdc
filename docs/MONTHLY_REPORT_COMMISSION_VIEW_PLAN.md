@@ -113,3 +113,25 @@ Odobreni predlog je dostavljeni `PI_MM_V_TEST_PREDLOG_2026-12-28.sql`, SHA-256 `
 - Pod PGI sačuvati kompletnu definiciju svakog triggera nad PI_MM_V, njegov status i status objekta pre bilo kakve zamene view-a. Ako trigger postoji, zaustaviti migraciju dok se ne usaglasi njegovo očuvanje i eventualno vraćanje. AFTER uporediti inventar i DDL sa BEFORE. Vidljivost pod TED može biti ograničena.
 - Poseban read-only upit izlistava istorijske TRAJ vrednosti sa početnim ili završnim ASCII razmakom, dužinu, granične ASCII kodove i heksadecimalni DUMP. Zadržati sirove vrednosti bez trimovanja ili automatske normalizacije. Nalazi zahtevaju poslovnu procenu.
 - Zbirovi važe samo za T1–T3. Prazan skup i nepotpun zbir imaju zasebne statuse; T4 se broji grupno i nema zbir trajanja.
+
+## 9. Implementirani Go ugovor i status verifikacije
+
+Nakon odobrenja implementacije korisnik je potvrdio VALID view sa 127 kolona, sacuvan originalni DDL, TED citanje dodatnih kolona, sest julskih stavki, konkretne ZAM/VN/DV korekcije (DV 24:00) i jedinstvenost S_VRPD.ID. To je parcijalna prakticna Oracle potvrda; prethodno predvidjeno kompletno BEFORE/AFTER poredjenje nije proglaseno zavrsenim.
+
+Obe list projekcije imaju 101 kolonu. Nova polja su:
+
+| JSON | Tip i znacenje |
+|---|---|
+| id_pi_dd | decimalni string, fizicki identitet |
+| datizv_full | string YYYY-MM-DDTHH:mm:ss, lokalno Oracle DATE vreme |
+| traj_raw | string ili null, sirovo originalno trajanje |
+| id_s_vrpd_zam, id_s_vrpd_dv, id_s_vrpd_vno | decimalni string ili null |
+| nazvrpd_zam, nazvrpd_dv, nazvrpd_vno | string ili null |
+| traj_dv, traj_vno | string ili null, sirove korekcije |
+| effective_vrpd, effective_naziv_vrpd | string ili null, odabrana efektivna vrsta |
+| effective_traj | string ili null, vrednost za zbir |
+| traj_correction | string ili null, odabrana VN/DV korekcija za drugi red prikaza |
+
+GET /mesecni vraca duration_total za T1-T3: unit (MINUTES/HOURS), physical_rows, valid_rows, null_rows, invalid_rows, known_subtotal, complete_total, total_state. EMPTY ima nulte brojace i null zbirove; INCOMPLETE ima null complete_total; COMPLETE moze imati nulti zbir. Zbir se racuna iz celog filtriranog skupa koji ova ruta vraca. GET /mesecnip ne vraca zbir trenutne stranice. Frontend ce koristiti zbir iz /mesecni; T4 nema duration_total. Postojeci kljucevi vrpd, naziv_vrpd i trajnje zadrzavaju izvorne vrednosti.
+
+PDF SQL koristi 30 kolona uz 30 Scan odredista, zadrzava direktan spoj i pune nazive uzroka i koristi isti Go resolver. Puni DATIZV i decimalni ID1 razlikuju dogadjaje istog dana, dok ID_PI_DD stabilizuje redosled stavki. T2 D:HH:MM daje ukupne sate i minute; T3 dane i sate. Puni CLOB se i dalje cita iz postojeceg izvora. Autorizacione rute, T4 zaseban prikaz, priprema i Oracle objekti nisu menjani.

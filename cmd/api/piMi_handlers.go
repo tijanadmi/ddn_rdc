@@ -41,8 +41,9 @@ type listPiMmT4ByPageRequest struct {
 
 // Definišemo strukturu za response
 type listPiMmResponse struct {
-	Total     int            `json:"total"`
-	Dogadjaji []*models.PiMM `json:"dogadjaji"`
+	DurationTotal *models.MonthlyReportDurationTotal `json:"duration_total,omitempty"`
+	Total         int                                `json:"total"`
+	Dogadjaji     []*models.PiMM                     `json:"dogadjaji"`
 }
 
 type listPiMmT4Response struct {
@@ -71,8 +72,9 @@ func (server *Server) listPiMM(ctx *gin.Context) {
 		return
 	}
 	rsp := listPiMmResponse{
-		Total:     count,
-		Dogadjaji: pimm,
+		DurationTotal: models.SumMonthlyReportDurations(pimm, req.TipD),
+		Total:         count,
+		Dogadjaji:     pimm,
 	}
 
 	ctx.JSON(http.StatusOK, rsp)

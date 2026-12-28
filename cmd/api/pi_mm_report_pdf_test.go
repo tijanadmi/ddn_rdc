@@ -20,11 +20,12 @@ import (
 
 type pdfReportTestStore struct {
 	repository.DatabaseRepo
-	calls     int
-	err       error
-	report    *models.Report
-	userErr   error
-	noPGIRole bool
+	calls       int
+	err         error
+	report      *models.Report
+	userErr     error
+	noPGIRole   bool
+	monthlyRows []*models.PiMM
 }
 
 func (s *pdfReportTestStore) GetAuthUserByID(_ context.Context, id int64) (*models.AuthUser, error) {
@@ -40,7 +41,7 @@ func (s *pdfReportTestStore) GetAuthUserByID(_ context.Context, id int64) (*mode
 
 func (s *pdfReportTestStore) GetPiMMByParams(context.Context, models.ListPiMMParams) ([]*models.PiMM, int, error) {
 	s.calls++
-	return nil, 0, s.err
+	return s.monthlyRows, len(s.monthlyRows), s.err
 }
 func (s *pdfReportTestStore) GetPiMMByParamsByPage(context.Context, models.ListPiMMParamsByPage) ([]*models.PiMM, int, error) {
 	s.calls++
@@ -281,4 +282,36 @@ func TestPGIMonthlyReportReadAndCORS(t *testing.T) {
 	require.Contains(t, strings.ToLower(res.Header().Get("Access-Control-Allow-Headers")), strings.ToLower(reportIdentityHeader))
 	require.Equal(t, "true", res.Header().Get("Access-Control-Allow-Credentials"))
 	require.Equal(t, 4, store.calls)
+}
+
+func TestMonthlyReportDurationTotalHTTP(t *testing.T) {
+	raw := "29:57"
+	row := &models.PiMM{TrajRaw: &raw, Tipd: "2"}
+	row.ResolveMonthlyReportValues("0")
+	store := &pdfReportTestStore{monthlyRows: []*models.PiMM{row}}
+	server, err := NewServer(util.Config{TokenSymmetricKey: "test-key-for-pdf-route-authorization"}, store)
+	require.NoError(t, err)
+	tokenValue, _, err := server.tokenMaker.CreateToken(7, "test", nil, token.Access, time.Minute)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		path      string
+		aggregate bool
+	}{
+		{"/mesecni", true},
+		{"/mesecnip", false},
+		{"/mesecnit4", false},
+	} {
+		query := "?start_date=01.03.2020&end_date=31.03.2020&tipd=2&fup=all&page_id=1&page_size=10"
+		req := httptest.NewRequest(http.MethodGet, tc.path+query, nil)
+		req.AddCookie(&http.Cookie{Name: "access_token", Value: tokenValue})
+		rec := httptest.NewRecorder()
+		server.router.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		if tc.aggregate {
+			require.Contains(t, rec.Body.String(), `"complete_total":1797`)
+			require.Contains(t, rec.Body.String(), `"total_state":"COMPLETE"`)
+		} else {
+			require.NotContains(t, rec.Body.String(), "duration_total")
+		}
+	}
 }

@@ -3,7 +3,6 @@ package oraclerepo
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/tijanadmi/ddn_rdc/models"
 )
@@ -21,12 +20,12 @@ SELECT
     PI_DDD.ID_S_TIPD        AS TIPD,
     ted.td_nazivi.td_daj_sif('S_TIPD','NAZIV','ID',PI_DDD.ID_S_TIPD,'Q') AS NAZTIPD,
     to_char(PI_DDD.DATIZV,'dd.mm.yyyy') AS DATIZV,
-    COALESCE(to_char(PI_DDD.ID1), '') ID1,
+    TO_CHAR(PI_DDD.ID1,'TM9') ID1,
     PI_DDD.TEKST,
     to_char(PI_DD.VREPOC,'dd.mm.yyyy HH24:MI') AS VREPOC,
     to_char(PI_DD.VREZAV,'dd.mm.yyyy HH24:MI') AS VREZAV,
     PI_TRAJANJE.VREME_DHM(PI_DD.VREZAV, PI_DD.VREPOC, PI_DDD.DATIZV) AS TRAJ,
-    CAST(NULL AS VARCHAR2(8)) AS TRAJ_CORRECTION,
+    PI_DD.TRAJ AS TRAJ_RAW,
     UPPER(
         CASE
             WHEN V_S_OB.TIPOB IN (8,9,4,10)
@@ -42,7 +41,18 @@ SELECT
     ted.TD_NAZIVI.TD_DAJ_SIF('S_UZROK','NAZIV','ID',PI_DD.ID1_S_UZROK,'Q') AS UZROK,
 	ted.td_nazivi.tab_col_val('s_vrem_usl','naziv',pi_dd.id_s_vrem_usl,'Q') vrem_usl,
 	ted.TD_NAZIVI.TD_DAJ_SIF('S_GRRAZ','NAZIV','ID',PI_DD.ID_S_GRRAZ,'Q') GRRAZ, 
-	ted.TD_NAZIVI.TD_DAJ_SIF('S_RAZLOG','NAZIV','ID',PI_DD.ID_S_RAZLOG,'Q') RAZLOG
+	ted.TD_NAZIVI.TD_DAJ_SIF('S_RAZLOG','NAZIV','ID',PI_DD.ID_S_RAZLOG,'Q') RAZLOG,
+    TO_CHAR(PI_DDD.DATIZV,'YYYY-MM-DD"T"HH24:MI:SS'),
+    TO_CHAR(PI_DD.ID_PI_DD,'TM9'),
+    TO_CHAR(PI_DD.ID_S_VRPD,'TM9'),
+    TO_CHAR(PI_DD.ID_S_VRPD_ZAM,'TM9'),
+    CASE WHEN PI_DD.ID_S_VRPD_ZAM IS NOT NULL THEN ted.td_nazivi.td_daj_sif('S_VRPD','NAZIV','ID',PI_DD.ID_S_VRPD_ZAM,'Q') END,
+    TO_CHAR(PI_DD.ID_S_VRPD_DV,'TM9'),
+    CASE WHEN PI_DD.ID_S_VRPD_DV IS NOT NULL THEN ted.td_nazivi.td_daj_sif('S_VRPD','NAZIV','ID',PI_DD.ID_S_VRPD_DV,'Q') END,
+    TO_CHAR(PI_DD.ID_S_VRPD_VNO,'TM9'),
+    CASE WHEN PI_DD.ID_S_VRPD_VNO IS NOT NULL THEN ted.td_nazivi.td_daj_sif('S_VRPD','NAZIV','ID',PI_DD.ID_S_VRPD_VNO,'Q') END,
+    PI_DD.TRAJ_DV,
+    PI_DD.TRAJ_VNO
 FROM PI_DDD
 JOIN PI_DD
   ON PI_DDD.DATIZV = PI_DD.DATIZV
@@ -71,31 +81,9 @@ WHERE PI_DDD.DATIZV >= TO_DATE(:1,'dd.mm.yyyy') AND PI_DDD.DATIZV < TO_DATE(:2,'
             ) = '1'
         )
   )
-ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC
+ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC, PI_DD.ID_PI_DD
 `
 
-	// The query fragments are selected only from the fixed commission codes.
-	// Keep the existing all-commission report and T4 semantics unchanged.
-	correction := ""
-	duration := ""
-	switch arg.Kom {
-	case "2":
-		correction = "ID_S_VRPD_ZAM"
-	case "3":
-		correction, duration = "ID_S_VRPD_VNO", "TRAJ_VNO"
-	case "4":
-		correction, duration = "ID_S_VRPD_DV", "TRAJ_DV"
-	}
-	if correction != "" {
-		query = strings.Replace(query, "PI_DD.ID_S_VRPD,'Q') AS VRSTA_DOG",
-			"CASE WHEN PI_DDD.ID_S_TIPD IN (1,2,3) THEN NVL(PI_DD."+correction+",PI_DD.ID_S_VRPD) ELSE PI_DD.ID_S_VRPD END,'Q') AS VRSTA_DOG", 1)
-	}
-	if duration != "" {
-		query = strings.Replace(query, "PI_TRAJANJE.VREME_DHM(PI_DD.VREZAV, PI_DD.VREPOC, PI_DDD.DATIZV) AS TRAJ",
-			"CASE WHEN PI_DDD.ID_S_TIPD IN (1,2,3) THEN PI_DD.TRAJ ELSE PI_TRAJANJE.VREME_DHM(PI_DD.VREZAV, PI_DD.VREPOC, PI_DDD.DATIZV) END AS TRAJ", 1)
-		query = strings.Replace(query, "CAST(NULL AS VARCHAR2(8)) AS TRAJ_CORRECTION",
-			"CASE WHEN PI_DDD.ID_S_TIPD IN (1,2,3) THEN PI_DD."+duration+" END AS TRAJ_CORRECTION", 1)
-	}
 	tipdParam := "%"
 	if arg.Tipd != 0 {
 		tipdParam = fmt.Sprintf("%d", arg.Tipd)
@@ -125,12 +113,14 @@ ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC
 	for rows.Next() {
 
 		var (
-			tipd    string
-			naztipd string
-			datizv  string
-			id1     int
-			tekst   string
-			row     models.DetailRow
+			tipd       string
+			naztipd    string
+			datizv     string
+			id1        string
+			datizvFull string
+			values     models.PiMM
+			tekst      string
+			row        models.DetailRow
 		)
 
 		err := ScanSafe(rows,
@@ -142,7 +132,7 @@ ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC
 			&row.Vrepoc,
 			&row.Vrezav,
 			&row.Traj,
-			&row.TrajCorrection,
+			&values.TrajRaw,
 			&row.Objekat,
 			&row.Polje,
 			&row.ImePolja,
@@ -153,17 +143,43 @@ ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC
 			&row.VremUsl,
 			&row.GrRazlog,
 			&row.Razlog,
+			&datizvFull,
+			&row.IDPiDD,
+			&values.Vrpd,
+			&values.IDSVrpdZAM,
+			&values.NazvrpdZAM,
+			&values.IDSVrpdDV,
+			&values.NazvrpdDV,
+			&values.IDSVrpdVNO,
+			&values.NazvrpdVNO,
+			&values.TrajDV,
+			&values.TrajVNO,
 		)
 		if err != nil {
 			return nil, err
 		}
 
-		if row.TrajCorrection != "" {
-			if arg.Kom == "3" {
-				row.TrajCommission = "VN"
+		if tipd == "1" || tipd == "2" || tipd == "3" {
+			values.Nazvrpd = row.VrstaDogadjaja
+			values.ResolveMonthlyReportValues(arg.Kom)
+			if values.EffectiveNazvrpd != nil {
+				row.VrstaDogadjaja = *values.EffectiveNazvrpd
+			} else if values.EffectiveVrpd != nil {
+				row.VrstaDogadjaja = *values.EffectiveVrpd
 			}
-			if arg.Kom == "4" {
-				row.TrajCommission = "DV"
+			if arg.Kom == "3" || arg.Kom == "4" {
+				row.Traj = ""
+				if values.TrajRaw != nil {
+					row.Traj = *values.TrajRaw
+				}
+				if values.TrajCorrection != nil {
+					row.TrajCorrection = *values.TrajCorrection
+					if arg.Kom == "3" {
+						row.TrajCommission = "VN"
+					} else {
+						row.TrajCommission = "DV"
+					}
+				}
 			}
 		}
 
@@ -188,15 +204,19 @@ ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC
 		}
 
 		// EVENT GROUP (ID1)
-		if currentEvent == nil || currentEvent.ID1 != id1 {
+		if currentEvent == nil || currentEvent.ID1 != id1 || currentEvent.DatizvFull != datizvFull {
 			currentDay.Events = append(currentDay.Events, models.EventGroup{
-				ID1:   id1,
-				Tekst: tekst,
+				ID1:        id1,
+				DatizvFull: datizvFull,
+				Tekst:      tekst,
 			})
 			currentEvent = &currentDay.Events[len(currentDay.Events)-1]
 		}
 
 		currentEvent.Rows = append(currentEvent.Rows, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	report.StartDate = arg.StartDate
 	report.EndDate = arg.EndDate

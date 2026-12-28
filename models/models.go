@@ -436,6 +436,22 @@ type FailuresAll struct {
 }
 
 type PiMM struct {
+	EffectiveVrpd    *string `json:"effective_vrpd"`
+	EffectiveNazvrpd *string `json:"effective_naziv_vrpd"`
+	EffectiveTraj    *string `json:"effective_traj"`
+	TrajCorrection   *string `json:"traj_correction"`
+	IDPiDD           string  `json:"id_pi_dd"`
+	DatizvFull       string  `json:"datizv_full"`
+	TrajRaw          *string `json:"traj_raw"`
+	IDSVrpdZAM       *string `json:"id_s_vrpd_zam"`
+	NazvrpdZAM       *string `json:"nazvrpd_zam"`
+	IDSVrpdDV        *string `json:"id_s_vrpd_dv"`
+	NazvrpdDV        *string `json:"nazvrpd_dv"`
+	IDSVrpdVNO       *string `json:"id_s_vrpd_vno"`
+	NazvrpdVNO       *string `json:"nazvrpd_vno"`
+	TrajDV           *string `json:"traj_dv"`
+	TrajVNO          *string `json:"traj_vno"`
+
 	Id         int    `json:"id"`
 	Stav       string `json:"stav"`
 	Tipd       string `json:"tipd"`

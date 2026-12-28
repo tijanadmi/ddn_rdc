@@ -35,3 +35,15 @@ func TestDrawCorrectedDuration(t *testing.T) {
 		})
 	}
 }
+
+func TestMonthlyReportDurationFormatting(t *testing.T) {
+	for _, tc := range []struct{ value, point, want string }{
+		{"1:02:00", "2", "26:00"}, {"1:02:00", "3", "1:02"},
+		{"0:01:30", "1", "01:30"}, {"29:57", "2", "29:57"},
+		{"24:00", "1", "24:00"}, {"35:12", "3", "35:12"},
+		{"1:24:00", "2", "1:24:00"}, {"1:02:60", "3", "1:02:60"},
+		{"9999999999999999999:02:00", "2", "9999999999999999999:02:00"},
+	} {
+		require.Equal(t, tc.want, formatTrajanje(tc.value, tc.point))
+	}
+}

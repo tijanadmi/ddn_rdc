@@ -25,12 +25,14 @@ type DayGroup struct {
 }
 
 type EventGroup struct {
-	ID1   int
-	Tekst string
-	Rows  []DetailRow
+	ID1        string
+	DatizvFull string
+	Tekst      string
+	Rows       []DetailRow
 }
 
 type DetailRow struct {
+	IDPiDD         string
 	Vrepoc         string
 	Vrezav         string
 	Traj           string
