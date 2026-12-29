@@ -47,3 +47,20 @@ func TestMonthlyReportValuesAndTotals(t *testing.T) {
 		t.Fatal("T3 units")
 	}
 }
+
+func TestMonthlyReportAllCommissionsUsesOriginalValues(t *testing.T) {
+	raw, zero, zamID, dvID, vnID := "29:57", "00:00", "21", "22", "23"
+	zam, dv, vn := "ZAM", "DV", "VN"
+	row := &PiMM{Vrpd: "12", Nazvrpd: "Original", TrajRaw: &raw,
+		IDSVrpdZAM: &zamID, NazvrpdZAM: &zam, IDSVrpdDV: &dvID, NazvrpdDV: &dv,
+		IDSVrpdVNO: &vnID, NazvrpdVNO: &vn, TrajDV: &zero, TrajVNO: &zero}
+	row.ResolveMonthlyReportValues("4")
+	row.ResolveMonthlyReportValues("0")
+	if *row.EffectiveVrpd != "12" || *row.EffectiveNazvrpd != "Original" || *row.EffectiveTraj != raw || row.TrajCorrection != nil {
+		t.Fatal("all-commission report did not retain the original values")
+	}
+	total := SumMonthlyReportDurations([]*PiMM{row}, 2)
+	if total.PhysicalRows != 1 || total.State != "COMPLETE" || *total.CompleteTotal != 1797 {
+		t.Fatal("all-commission duration did not use the original physical row")
+	}
+}

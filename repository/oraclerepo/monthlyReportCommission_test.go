@@ -4,11 +4,25 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tijanadmi/ddn_rdc/models"
 )
+
+func requireAllCommissionUnion(t *testing.T, query, prefix string) {
+	t.Helper()
+	flags := make([]string, 8)
+	for i := range flags {
+		flags[i] = fmt.Sprintf("%sKOM%d='1'", prefix, i+1)
+	}
+	normalized := strings.Join(strings.Fields(query), " ")
+	require.Contains(t, normalized, "= '0' AND ( "+strings.Join(flags, " OR ")+" ))")
+	require.NotContains(t, strings.ToUpper(normalized), "UNION ALL")
+	require.NotContains(t, strings.ToUpper(normalized), "CROSS JOIN")
+}
 
 func TestMonthlyReportCommissionSelection(t *testing.T) {
 	for _, code := range []string{"", "0", "1", "2", "3", "4", "5", "6", "7", "8"} {
@@ -20,7 +34,7 @@ func TestMonthlyReportCommissionSelection(t *testing.T) {
 			calls := 0
 			db := sql.OpenDB(authQuery(func(query string, args []driver.NamedValue) (driver.Rows, error) {
 				calls++
-				require.Contains(t, query, "KOM8")
+				requireAllCommissionUnion(t, query, "")
 				start := 4
 				if calls > 2 {
 					start = 2
@@ -51,6 +65,7 @@ func TestMonthlyReportPDFCommissionProjection(t *testing.T) {
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			db := sql.OpenDB(authQuery(func(query string, args []driver.NamedValue) (driver.Rows, error) {
+				requireAllCommissionUnion(t, query, "PI_DDD.")
 				require.Contains(t, query, "PI_DD.TRAJ AS TRAJ_RAW")
 				require.Contains(t, query, "PI_DD.ID_PI_DD")
 				if tc.kind != "" {
@@ -149,6 +164,42 @@ func TestMonthlyReportPDFFullGroupKey(t *testing.T) {
 	require.Len(t, events[0].Rows, 2)
 	require.Equal(t, "9999999999999999999", events[0].ID1)
 	require.Equal(t, "DV", events[0].Rows[0].VrstaDogadjaja)
-	require.Equal(t, "1:02", events[0].Rows[0].Traj)
-	require.Equal(t, "24:00", events[0].Rows[0].TrajCorrection)
+	require.Equal(t, "24:00", events[0].Rows[0].Traj)
+}
+
+func TestMonthlyReportPDFEffectiveDuration(t *testing.T) {
+	for _, tc := range []struct {
+		point, commission string
+		raw, dv, vn       driver.Value
+		want              string
+	}{
+		{"1", "4", "02:30", "24:00", nil, "24:00"},
+		{"1", "3", "02:30", nil, "00:00", "00:00"},
+		{"2", "3", "29:57", nil, "120:15", "120:15"},
+		{"2", "4", "29:57", "00:00", nil, "00:00"},
+		{"3", "4", "35:12", "1:02", nil, "1:02"},
+		{"3", "3", "35:12", nil, "00:00", "00:00"},
+		{"2", "4", "29:57", nil, "00:00", "29:57"},
+		{"3", "3", nil, nil, nil, ""},
+		{"2", "2", "29:57", "00:00", "00:00", "1:02:00"},
+		{"1", "0", "02:30", "00:00", "00:00", "1:02:00"},
+		{"2", "0", "29:57", "00:00", "00:00", "1:02:00"},
+		{"3", "0", "35:12", "00:00", "00:00", "1:02:00"},
+		{"4", "4", "02:30", "00:00", nil, "1:02:00"},
+	} {
+		t.Run(tc.point+"/"+tc.commission+"/"+tc.want, func(t *testing.T) {
+			row := []driver.Value{tc.point, "point", "05.07.2099", "91", "text", nil, nil, "1:02:00", tc.raw, "object", nil, nil, nil, "Original", nil, nil, nil, nil, nil,
+				"2099-07-05T08:12:01", "1113001", "12", "21", "ZAM", "22", "DV", "23", "VN", tc.dv, tc.vn}
+			db := sql.OpenDB(authQuery(func(string, []driver.NamedValue) (driver.Rows, error) {
+				return &authRows{columns: make([]string, 30), values: [][]driver.Value{row}}, nil
+			}))
+			defer db.Close()
+			report, err := (&OracleDBRepo{DB: db}).GetPiMMReportByParams(context.Background(), models.ListPiMMByParam{Kom: tc.commission})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, report.TipdGroups[0].Days[0].Events[0].Rows[0].Traj)
+			if tc.commission == "0" {
+				require.Equal(t, "Original", report.TipdGroups[0].Days[0].Events[0].Rows[0].VrstaDogadjaja)
+			}
+		})
+	}
 }

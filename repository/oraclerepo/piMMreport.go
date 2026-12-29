@@ -169,16 +169,8 @@ ORDER BY TIPD, PI_DDD.DATIZV, PI_DDD.ID1, PI_DD.VREPOC, PI_DD.ID_PI_DD
 			}
 			if arg.Kom == "3" || arg.Kom == "4" {
 				row.Traj = ""
-				if values.TrajRaw != nil {
-					row.Traj = *values.TrajRaw
-				}
-				if values.TrajCorrection != nil {
-					row.TrajCorrection = *values.TrajCorrection
-					if arg.Kom == "3" {
-						row.TrajCommission = "VN"
-					} else {
-						row.TrajCommission = "DV"
-					}
+				if values.EffectiveTraj != nil {
+					row.Traj = *values.EffectiveTraj
 				}
 			}
 		}

@@ -112,7 +112,7 @@ func (l TableLayoutT2) DrawRow(pdf *gofpdf.Fpdf, r models.DetailRow, idx int) {
 	// RED 1
 	pdf.CellFormat(6, tableCellHeight, fmt.Sprint(idx), "", 0, "C", false, 0, "")
 	pdf.CellFormat(24, tableCellHeight, r.Vrepoc, "", 0, "", false, 0, "")
-	pdf.CellFormat(14, tableCellHeight, r.Traj, "", 0, "C", false, 0, "")
+	drawReportDuration(pdf, r.Traj)
 	pdf.CellFormat(70, tableCellHeight, objekat, "", 0, "", false, 0, "")
 	pdf.CellFormat(30, tableCellHeight, vrsta, "", 0, "", false, 0, "")
 	pdf.CellFormat(54, tableCellHeight, razlog, "", 1, "", false, 0, "")
@@ -120,7 +120,7 @@ func (l TableLayoutT2) DrawRow(pdf *gofpdf.Fpdf, r models.DetailRow, idx int) {
 	// RED 2
 	pdf.CellFormat(6, tableCellHeight, "", "", 0, "", false, 0, "")
 	pdf.CellFormat(24, tableCellHeight, r.Vrezav, "", 0, "", false, 0, "")
-	drawCorrectedDuration(pdf, r)
+	pdf.CellFormat(14, tableCellHeight, "", "", 0, "C", false, 0, "")
 	pdf.CellFormat(70, tableCellHeight, polje, "", 0, "", false, 0, "")
 	pdf.CellFormat(30, tableCellHeight, "", "", 0, "", false, 0, "")
 	pdf.CellFormat(54, tableCellHeight, "", "", 1, "", false, 0, "")
@@ -565,7 +565,7 @@ func tableRow(pdf *gofpdf.Fpdf, r models.DetailRow, idx int) {
 	// RED 1
 	pdf.CellFormat(6, tableCellHeight, fmt.Sprint(idx), "", 0, "C", false, 0, "")
 	pdf.CellFormat(24, tableCellHeight, r.Vrepoc, "", 0, "", false, 0, "")
-	pdf.CellFormat(14, tableCellHeight, r.Traj, "", 0, "C", false, 0, "")
+	drawReportDuration(pdf, r.Traj)
 	pdf.CellFormat(60, tableCellHeight, objekat, "", 0, "", false, 0, "")
 	pdf.CellFormat(12, tableCellHeight, r.Snaga, "", 0, "C", false, 0, "")
 	pdf.CellFormat(30, tableCellHeight, vrsta, "", 0, "", false, 0, "")
@@ -574,7 +574,7 @@ func tableRow(pdf *gofpdf.Fpdf, r models.DetailRow, idx int) {
 	// RED 2
 	pdf.CellFormat(6, tableCellHeight, "", "", 0, "", false, 0, "")
 	pdf.CellFormat(24, tableCellHeight, r.Vrezav, "", 0, "", false, 0, "")
-	drawCorrectedDuration(pdf, r)
+	pdf.CellFormat(14, tableCellHeight, "", "", 0, "C", false, 0, "")
 	pdf.CellFormat(60, tableCellHeight, polje, "", 0, "", false, 0, "")
 	pdf.CellFormat(12, tableCellHeight, "", "", 0, "", false, 0, "")
 	pdf.CellFormat(30, tableCellHeight, "", "", 0, "", false, 0, "")
@@ -621,17 +621,13 @@ func max(nums ...int) int {
 	return m
 }
 
-func drawCorrectedDuration(pdf *gofpdf.Fpdf, row models.DetailRow) {
-	label := ""
-	if row.TrajCorrection != "" {
-		label = row.TrajCommission + ": " + row.TrajCorrection
-	}
-	// Preserve row geometry and the full correction, including 00:00.
+func drawReportDuration(pdf *gofpdf.Fpdf, duration string) {
+	// Preserve the 14 mm column and the full effective duration.
 	size := 7.0
-	for pdf.GetStringWidth(label) > 12 && size > 4 {
+	for pdf.GetStringWidth(duration) > 12 && size > 4 {
 		size -= 0.25
 		pdf.SetFontSize(size)
 	}
-	pdf.CellFormat(14, tableCellHeight, label, "", 0, "C", false, 0, "")
+	pdf.CellFormat(14, tableCellHeight, duration, "", 0, "C", false, 0, "")
 	pdf.SetFontSize(7)
 }
