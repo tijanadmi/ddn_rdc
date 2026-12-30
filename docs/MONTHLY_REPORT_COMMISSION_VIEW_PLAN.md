@@ -1,6 +1,6 @@
 # Mesečni pogonski izveštaj po komisijama — plan PI_MM_V
 
-Datum: 28.12.2026. Status: poslovni plan odobren; read-only preflight/postcheck pripremljeni; DDL i aplikativna implementacija čekaju zasebno odobrenje. Izvor je dostavljeni PI_MM_V_TEST_PREDLOG_2026-12-28.sql, izrađen prema autentičnoj TEST definiciji. Predlog nije izvršen niti kompajliran na Oracle-u. Obuhvat je feature/pgi-monthly-report-commission u oba repozitorijuma.
+Datum prvobitnog plana: 28.12.2026. Ažurirano: 30.12.2026. **Status: implementacija i završna regresija poslovno prihvaćene na razvojnim granama; lokalni fast-forward merge odobren; main push, produkcijska migracija i ručno objavljivanje čekaju zasebno odobrenje.** Izvor je dostavljeni PI_MM_V_TEST_PREDLOG_2026-12-28.sql, izrađen prema autentičnoj TEST definiciji. Odeljci 1–8 čuvaju prvobitni plan i istorijski postupak provera, odeljak 9 beleži prvo stanje Go implementacije, a odeljci 10–12 predstavljaju važeće stanje i naredne korake.
 
 ## 1. Pregled predloga
 
@@ -135,3 +135,99 @@ Obe list projekcije imaju 101 kolonu. Nova polja su:
 GET /mesecni vraca duration_total za T1-T3: unit (MINUTES/HOURS), physical_rows, valid_rows, null_rows, invalid_rows, known_subtotal, complete_total, total_state. EMPTY ima nulte brojace i null zbirove; INCOMPLETE ima null complete_total; COMPLETE moze imati nulti zbir. Zbir se racuna iz celog filtriranog skupa koji ova ruta vraca. GET /mesecnip ne vraca zbir trenutne stranice. Frontend ce koristiti zbir iz /mesecni; T4 nema duration_total. Postojeci kljucevi vrpd, naziv_vrpd i trajnje zadrzavaju izvorne vrednosti.
 
 PDF SQL koristi 30 kolona uz 30 Scan odredista, zadrzava direktan spoj i pune nazive uzroka i koristi isti Go resolver. Puni DATIZV i decimalni ID1 razlikuju dogadjaje istog dana, dok ID_PI_DD stabilizuje redosled stavki. T2 D:HH:MM daje ukupne sate i minute; T3 dane i sate. Puni CLOB se i dalje cita iz postojeceg izvora. Autorizacione rute, T4 zaseban prikaz, priprema i Oracle objekti nisu menjani.
+
+## 10. Završna poslovna verifikacija — 30.12.2026.
+
+Korisnik je potvrdio uspešnu završnu regresiju i praktično prihvatanje mesečnih izveštaja po komisijama i vizuelnog ujednačavanja PGI. U oba lokalna repozitorijuma proveren je `feature/pgi-monthly-report-commission`; lokalni vrhovi odgovaraju udaljenim ref-ovima.
+
+| Repozitorijum | Verifikovani razvojni SHA | Trenutni main SHA (lokalno i origin) |
+|---|---|---|
+| ddn_rdc | `9d97e28907d75e3e54abe6564eaa205c04408b5c` | `86d41cae0b6ccf4abb08c8a16259a0608dffde1f` |
+| tis_frontend | `24081927522b63fe9623e41b189805c7a6ea09c2` | `c4822dac60422c8161664e7a18ef938b5f1e1c11` |
+
+| Provera na poslovnom računaru | Rezultat |
+|---|---|
+| Go test svih sedam testnih paketa, TIS_ORACLE_TEST=0 | 7/7 PASS |
+| Go build, go vet | PASS |
+| Node | 96/96 PASS |
+| Interceptor | 8/8 PASS |
+| Chromium (uključujući prethodno neuspešnu paginaciju) | 59/59 PASS |
+| Production build svih pet aplikacija | 5/5 PASS |
+| Git diff --check | PASS oba repozitorijuma |
+
+Poslovni rezultat obuhvata i ranije WAC blokirane Go pakete. Prethodni lokalni BLOCKED nalazi, kao i neuspeh browser testa izazvan DevTools prekrivanjem dugmeta, ostaju istorijska evidencija. Radna stabla na poslovnom računaru bila su čista. U kućnom frontend workspace-u originalni lokalni Markdown nacrt ostaje untracked i sačuvan.
+
+### Konačno prihvaćeno ponašanje
+
+- T1–T3 broje filtrirane fizičke stavke, T4 grupne zapise. Izbor 0 predstavlja uniju izabranih događaja svih osam komisija, bez umnožavanja po komisiji. Za izbor 0 primenjuju se izvorna vrsta i trajanje.
+- Za ZAM/VN/DV efektivna vrsta koristi prisutnu korekciju i izvorni fallback. VN/DV konačni ekran i PDF prikazuju jednu efektivnu vrednost trajanja, uključujući 00:00. Priprema zadržava originalne i korigovane vrednosti za rad komisija. T2 trodelno trajanje formatira se u ukupne sate i minute, a T3 u dane i sate.
+- Oba list SELECT-a imaju eksplicitnu projekciju 101 kolone, fizički ID kao decimalni string i pun ključ događaja. Tekst grupe T1–T3 prikazuje se jednom nakon njene poslednje stavke, uz proveru granice stranice. PDF zadržava direktan izvor i isti resolver. Grafikoni mesečnog izveštaja obuhvataju sve efektivne šifre i koriste stabilne boje prema šiframa.
+- Backend `duration_total` ostaje dostupan za T1–T3 nad celim filtriranim skupom (MINUTES za T1/T2, HOURS za T3, EMPTY/COMPLETE/INCOMPLETE). U skladu sa naknadnom poslovnom odlukom uklonjen je frontend panel ukupnog trajanja i dodatni zahtevi potrebni samo za taj prikaz.
+- Prihvaćeni su kompaktni dashboardi, detaljni prikazi, jedinstvena tipografija, fiksirana zaglavlja, skrolovanje, paginacija, povratak sa T1–T4 i očuvanje meseca/godine/komisije ili datuma/RDC-a. Korekcija neuspešnog Chromium testa pripada testnoj infrastrukturi i ne menja poslovnu funkcionalnost.
+- Pristup svim mesečnim report endpointima ostaje zasnovan na autentifikaciji i PGI roli. Svih osam komisija je dostupno autorizovanom korisniku. PDF preuzimanje iz aplikacije koristi vezivanje identiteta; direktan pristup autorizovanog korisnika sa važećim JWT-om je dopušten uz proveru binding zaglavlja kad je prisutno. Prava pripreme ostaju odvojena.
+
+Prethodno je na EMSDB19CTEST potvrđen originalni sačuvani DDL, VALID PI_MM_V sa 127 kolona, TED SELECT novih deset kolona, svih šest stavki julskog fixture-a, jedinstvenost S_VRPD.ID i konkretne korekcije. Stvarni API rezultati na commitu fa0dca0: jul 2099 T1/ZAM dve stavke (Traj. kvar i Ispad), 120 MINUTES COMPLETE; T2/ZAM jedna stavka Uključeno, 60 MINUTES COMPLETE; T1/DV EMPTY; T3/0 EMPTY u HOURS. Ovi potvrđeni rezultati i poslovno prihvatanje ne zatvaraju kompletnu BEFORE/AFTER Oracle proceduru, istorijsku kardinalnost svih kontrolnih perioda niti produkcijske provere. Završni Go testovi imali su Oracle opt-in isključen. Testni fixture jul 2099, RUN_ID 20261221122515, ostaje sačuvan za kontrolisano čišćenje uz zasebno odobrenje; poslednji evidentirani inventar istorije 19 PI_DD_HIST i 9 PI_DDD_HIST, 0 lock slogova.
+
+## 11. Zavisnost od Oracle produkcione migracije
+
+Novi backend u `repository/oraclerepo/failure.go` (GetPiMMByParams i GetPiMMByParamsByPage) eksplicitno zahteva `PGI.PI_MM_V` sa deset dodatih kolona iz odeljka 1. To važi i za izbor komisije 0 i za ostale komisije, jer se kolone projektuju pre primene resolvera. Ako je na produkciji još uvek stara definicija sa 117 kolona, novi upit neće uspešno parsirati nedostajuće kolone (očekivana Oracle ORA-00904). Stari backend zahteva 90 eksplicitnih projekcija i načelno je kompatibilan sa proširenim view-om samo uz očuvanje stare semantike, tipova, prava i kardinalnosti; proveriti to sa starim backend artefaktom pre aktivacije novog.
+
+PDF direktni upit ima dodatne zavisnosti od fizičkog ID i komisijskih kolona PI_DD i postojeće funkcije za nazive. Potrebni su svi ostali ranije planirani objekti i prava za pripremu, lock, SAVE i istoriju ako još nisu instalirani na produkciji. Prošireni PI_MM_V nije zamena za kompletnu migraciju pripreme.
+
+Obavezni redosled pripreme Oracle migracije:
+
+1. Pribaviti i potvrditi identitet stvarnog produkcionog okruženja pod oba naloga PGI/TED, kompletne originalne TEST/PROD definicije, privilegije, statuse, trigger DDL, zavisnosti i skladišne/kapacitetne parametre. Koristiti read-only inventar iz [monthly-preparation-production runbook-a](oracle/monthly-preparation-production/README.md). Postojeće produkcijske DDL skripte imaju nepotvrđen identitet i ostaju blokirane.
+2. Uskladiti kompletne definicije PI_DD/PI_DDD, pripremnih view-ova, istorije i lock infrastrukture i prošireni PI_MM_V prema stvarnim zavisnostima. Pripremiti produkcionu verziju DDL-a na osnovu autentičnog PROD originala. Odvojeno potvrditi FUP, TD_NAZIVI i S_VRPD, kompatibilnost spoljašnjih SELECT * klijenata, Forms/BI zavisnosti i postojeće grantove. Pripremljene TEST skripte iz odeljka 8 imaju TEST zaštitu; koristiti ih na TEST-u. Za PROD pripremiti prilagođene read-only kontrole tek nakon potvrde identiteta i odobrenja.
+3. Dopuniti pun BEFORE/AFTER dokaz za odabrane periode, fizičke identifikatore, duplikate, kardinalnost i FUP. Jul 2099 je TEST fixture; produkcionu proveru raditi nad odobrenim read-only istorijskim periodima. Sačuvati originalni PROD DDL i svaki relevantan trigger/grant. PI_TRAJANJE i PI_T4_MM_V zadržati. SLANJE_POGIZV ostaje zasebna ručna produkciona migracija; analizirati PRENOS_PI_DD i eventualni inicijalni PI_DD.ID_PI_PI ↔ PI_PI.ID_PI_PI odnos bez generisanja nepotvrđenog backfill-a.
+4. Tek u posebno odobrenom terminu, uz pauziranje PGI saobraćaja i odobreni plan povratka, DBA izvršava pripremne zavisnosti i proširenje PI_MM_V. Pre novog backenda potvrditi VALID view, tačnih 127 kolona i 10 dodatih izraza, očuvane stare projekcije, SELECT pod TED, sve relevantne statuse, prava i BEFORE/AFTER rezultate. Oracle DDL ima implicitni commit; povratak view-a radi se odobrenim originalnim CREATE OR REPLACE DDL-om, a povratak drugih objekata prema zasebnom runbook-u.
+
+## 12. Plan spajanja i kontrolisanog objavljivanja
+
+### Provera automatskog deploymenta — 30.12.2026.
+
+| Provera | ddn_rdc | tis_frontend |
+|---|---|---|
+| Verzionisani deployment workflow/CI konfiguracija na main i feature | Nema pronađenih | Nema pronađenih |
+| Lokalni nestandardni Git hooks / core.hooksPath | Nema pronađenih | Nema pronađenih |
+| GitHub Actions API (read-only, HTTP 200) | Jedan Dependency Graph workflow (`dynamic/dependabot/update-graph`) | 0 workflow-a |
+| GitHub deployments API (HTTP 200) | 0 evidentiranih | 0 evidentiranih |
+| GitHub Pages API | HTTP 404 | HTTP 404 |
+| GitHub hooks API bez admin autentifikacije | HTTP 401 | HTTP 401 |
+
+Lokalni i udaljeni SHA svih četiri ref-a potvrđeni su read-only git ls-remote proverom. Nema dokaza da GitHub Actions u ovim repozitorijumima trenutno objavljuje produkciju na push main. Lokalni merge sam po sebi ne menja udaljeni ref; u pregledanom lokalnom hook setup-u nije pronađena automatizacija spajanja ili deploymenta. GitHub Pages 404 i Webhooks 401 ostavljaju proveru podešavanja otvorenom. Automatski deployment putem GitHub Webhooks/Apps, eksternog CI/CD-a, schedulera ili produkcionog servera koji prati main nije isključen. Korisnik je 30.12.2026. izričito potvrdio da se frontend i backend produkcijski objavljuju isključivo ručno i da push na main ne pokreće automatski produkcijski deployment. Ovom operativnom potvrdom razrešeno je pitanje načina objavljivanja; prethodni ograničeni API nalazi ostaju zabeleženi. Main push i ručno objavljivanje i dalje zahtevaju odvojena odobrenja.
+
+### Redosled Git integracije (predlog, čeka odobrenje)
+
+1. Pregledati i posebno commitovati upravo pripremljene dokumentacione izmene na pripadajućim feature granama. Originalno untracked uputstvo ne uključivati. Sačuvati prethodno odobreno uputstvo 1.0 i lokalne WIP grane.
+2. U oba repozitorijuma ponovo proveriti udaljene main i feature SHA, čisto radno stablo i `git merge-base --is-ancestor main feature/pgi-monthly-report-commission`. Danas je main predak feature-a na oba repozitorijuma (exit 0), pa je fast-forward spoj moguć bez očekivanog konflikta i bez dodatnog merge commita. Ako se ref-ovi promene, prvo pregledati nov diff i eventualno lokalno uskladiti feature sa aktuelnim main, pa ponoviti regresiju.
+3. Posle posebnog odobrenja za lokalni merge, u svakom poslovnom workspace-u (backend `D:\go_workspace\ddn_rdc`, frontend `D:\react_workspace\tis_frontend`) preći na main i izvršiti samo fast-forward komande. Proveriti diff i sadržaj finalnog stabla. Nema automatskog pusha.
+
+```powershell
+git status -sb
+git fetch origin main feature/pgi-monthly-report-commission
+git rev-parse main origin/main
+git rev-parse feature/pgi-monthly-report-commission origin/feature/pgi-monthly-report-commission
+git merge-base --is-ancestor main feature/pgi-monthly-report-commission
+git diff --check main...feature/pgi-monthly-report-commission
+# Nastaviti samo ako je prethodna provera uspešna i lokalni/udaljeni ref-ovi su usklađeni.
+git switch main
+git merge --ff-only feature/pgi-monthly-report-commission
+git status -sb
+git log -1 --oneline
+git diff --check
+```
+
+4. Ponoviti nezavisnu regresiju oba spojena main stabla na poslovnom računaru. U backendu postaviti sve postojeće TIS_ORACLE_TEST* opt-in vrednosti na 0 za tekući PowerShell, zatim `go test ./... -count=1`, `go build ./...`, `go vet ./...`. U frontendu izvršiti 96 Node testova, interceptor i browser 67/67 u Chrome-u, `npm.cmd run build` svih pet aplikacija i Git diff proveru. Proveriti uputstvo 1.0, autorizaciju, identity binding, pripremu, T4, PDF, efektivne vrednosti i fiksirana zaglavlja. Oracle aplikativni smoke na TEST-u zahteva odvojeno usaglašen plan, bez ponavljanja mutacija nad zadržanim fixture-om.
+5. Nakon potvrde deployment mehanizma, odobrenja migracije i lokalne integracije, planirati običan push main za oba repozitorijuma, bez force. Prema potvrđenom ručnom deploymentu, odobreni main ref može se objaviti odvojeno, dok produkciona verzija ostaje na prethodnom potvrđenom artefaktu. Ručno objavljivanje novog para aplikacija sledi tek nakon odobrenog Oracle postcheck-a.
+6. U odobrenom rollout terminu: pauzirati PGI saobraćaj i završiti aktivne sesije; potvrditi Oracle preduslove iz odeljka 11; objaviti sve backend instance sa novim ugovorom, proveriti sve report i pripremne GET rute i PDF u ciljnom okruženju; potom objaviti frontend, proveriti base URL, cache i uputstvo; izvršiti smoke provere i tek nakon odobrenja otvoriti saobraćaj. Izbegavati istovremenu dostupnost neusaglašenih backend/frontend verzija. Faze 91.7/91.8 zadržavaju prethodno formalno zatvaranje.
+7. Povratak: unapred evidentirati trenutne instalirane backend/frontend artefakte i kompletan originalni PROD Oracle DDL. Pri neuspehu zadržati pauzu, vratiti kompatibilan prethodni frontend i backend par; prošireni view može ostati samo ako je potvrđena kompatibilnost stare verzije. Ako je potrebno vratiti staru Oracle definiciju, prvo ukloniti novi backend koji zahteva dodatne kolone, pa pod odobrenjem DBA vratiti originalni DDL i proveriti prava, status i kardinalnost. Git ref-ove korigovati kroz posebnu odobrenu revert strategiju bez force push-a. Ne resetovati sekvence niti menjati istorijske podatke kao deo aplikativnog rollback-a.
+
+### Otvorene pretprodukcijske provere
+
+- Potvrda produkcijskog Oracle identiteta, stvarnih definicija, grantova, zavisnosti i punog BEFORE/AFTER poređenja. Dokumentovani FUP/TRAJ/šifarnik nalazi i kompletna Oracle poređenja odeljka 8 ostaju zasebni dokazi koje treba prikupiti.
+- Praktični non-PGI nalog za sve report rute i PDF; autorizovani direktni URL, opcioni binding header pri direktnom pristupu i obavezna provera prosleđenog headera, `Cache-Control: no-store`, CORS, HTTPS/proxy i sprečavanje izlaganja osetljivih podataka u proxy logovima. PDF Šema je NOT RUN zbog nedostupne mrežne lokacije (statički nepromenjena ruta/handler/URL); REG-02 produkcijski /sheme/ redirect i SPA fallback čekaju ciljnu proveru.
+- R01–R07, PRE-01–PRE-03, A29.4 i preostali obim A36 iz [frontend plana editovanja](../../../react_workspace/tis_frontend/docs/MONTHLY_PREPARATION_EDITING_PLAN.md) i vodiča: zakašnjeli refresh/logout, cookie/HTTPS, transportno ponavljanje, HTTP/2 i HTTP/3, brzo Back/Forward, preostala praktična regresija drugih TIS aplikacija. Ponovna procena odloženog Oracle cancellation-a pre produkcije. Forms i dalje ne koristi web lock; optimistička kontrola ostaje obavezna.
+- Konačna procena stvarnog HTTP/frontend odziva i kapaciteta, uključujući velike mesece, u ciljnom okruženju. Poznata Vite upozorenja o veličini paketa ostaju neblokirajuća. Uputstvo 1.0 ostaje odobreno sa demonstracionim podacima i statičkom dostupnošću; poverljiv sadržaj zahteva zasebnu zaštitu.
+- Kontrolisano čišćenje zadržanog TEST fixture-a, SLANJE_POGIZV i eventualni backfill izvornog ključa ostaju zasebno odobrene aktivnosti. Nikakva Oracle operacija nije izvršena u ovoj dokumentacionoj iteraciji.
+
+**Odluka 30.12.2026:** funkcionalnost i vizuelni standard su poslovno prihvaćeni. Korisnik je odobrio dokumentacione commit/push operacije na razvojnoj grani i lokalni fast-forward merge u main sa završnom regresijom. Main push, ručno produkcijsko objavljivanje i Oracle migracija čekaju posebna odobrenja.
