@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tijanadmi/ddn_rdc/models"
@@ -16,12 +17,21 @@ const reportSelected = `
                   OR r.KOM5='1' OR r.KOM6='1' OR r.KOM7='1' OR r.KOM8='1'))
  OR DECODE(p.kom,1,r.KOM1,2,r.KOM2,3,r.KOM3,4,r.KOM4,5,r.KOM5,6,r.KOM6,7,r.KOM7,8,r.KOM8)='1')`
 
+// The filter selects events. Project every current flag separately, including
+// commissions other than the filter and events without WEB history.
+const reportCommissions = `
+ MAX(CASE WHEN v.KOM1='1' THEN '1' END) || MAX(CASE WHEN v.KOM2='1' THEN '2' END) ||
+ MAX(CASE WHEN v.KOM3='1' THEN '3' END) || MAX(CASE WHEN v.KOM4='1' THEN '4' END) ||
+ MAX(CASE WHEN v.KOM5='1' THEN '5' END) || MAX(CASE WHEN v.KOM6='1' THEN '6' END) ||
+ MAX(CASE WHEN v.KOM7='1' THEN '7' END) || MAX(CASE WHEN v.KOM8='1' THEN '8' END)`
+
 // The daily report fixes membership before monthly preparation. Only current,
 // individually visible items can contribute history, including to the counts.
 const reportSource = `WITH p AS (
  SELECT TO_DATE(:1,'YYYY-MM-DD') d1, TO_DATE(:2,'YYYY-MM-DD') d2, :3 kom, :4 point_filter FROM dual
 ), items AS (
- SELECT DISTINCT v.DATIZV,v.ID_S_TIPD tipd,v.ID1,v.ID_PI_DD item_id,
+ SELECT DISTINCT v.DATIZV,v.ID_S_TIPD tipd,v.ID1,v.ID_PI_DD item_id,v.ID2,
+        v.KOM1,v.KOM2,v.KOM3,v.KOM4,v.KOM5,v.KOM6,v.KOM7,v.KOM8,
         v.OB_SIF_NAZ obj,v.VREPOC,v.VREZAV,v.NAZVRPD,
         v.ID_S_VRPD_ZAM,v.NAZVRPD_ZAM,v.ID_S_VRPD_VNO,v.NAZVRPD_VNO,v.ID_S_VRPD_DV,v.NAZVRPD_DV
  FROM PGI.PI_MM_PRIP_V v CROSS JOIN p
@@ -31,9 +41,10 @@ const reportSource = `WITH p AS (
  AND EXISTS (SELECT 1 FROM PGI.PI_MM_V r WHERE r.DATIZV=v.DATIZV
  AND r.TIPD=TO_CHAR(v.ID_S_TIPD,'FM9') AND r.ID1=v.ID1` + reportSelected + `)
 ), eligible AS (
- SELECT DISTINCT datizv,tipd,id1,NULL mrc FROM items
+ SELECT v.datizv,v.tipd,v.id1,NULL mrc,` + reportCommissions + ` selected_codes
+ FROM items v GROUP BY v.datizv,v.tipd,v.id1
  UNION ALL
- SELECT v.DATIZV,v.ID_S_TIPD,v.ID1,MAX(v.MRC)
+ SELECT v.DATIZV,v.ID_S_TIPD,v.ID1,MAX(v.MRC),` + reportCommissions + `
  FROM PGI.PI_T4_MM_PRIP_V v CROSS JOIN p
  WHERE v.DATIZV>=p.d1 AND v.DATIZV<p.d2 AND v.ID_S_TIPD=4 AND p.point_filter IN (0,4)
  AND EXISTS (SELECT 1 FROM PGI.PI_T4_MM_V r WHERE r.DATIZV=v.DATIZV
@@ -85,7 +96,7 @@ SELECT t.n,t.n_hist,e.rn,TO_CHAR(e.datizv,'YYYY-MM-DD"T"HH24:MI:SS'),e.tipd,TO_C
  i.NAZVRPD,i.ID_S_VRPD_ZAM,i.NAZVRPD_ZAM,i.ID_S_VRPD_VNO,i.NAZVRPD_VNO,i.ID_S_VRPD_DV,i.NAZVRPD_DV,
  TO_CHAR(a.hist_id,'TM9'),a.op_id,TO_CHAR(a.stamp,` + preparationHistoryTimeSQL + `),
  COALESCE(TRIM(u.FULL_NAME),u.USERNAME),s.SIFRA,s.NAZIV,a.field_name,
- a.old_len,a.old_val,a.new_len,a.new_val,vo.naziv,vn.naziv
+ a.old_len,a.old_val,a.new_len,a.new_val,vo.naziv,vn.naziv,e.selected_codes,TO_CHAR(i.ID2,'TM9')
 FROM totals t LEFT JOIN ranked e ON e.rn<=21
 LEFT JOIN stream_rows a ON a.rn=e.rn
 LEFT JOIN page_items i ON a.kind=0 AND i.rn=a.rn AND i.item_id=a.item_id
@@ -149,6 +160,7 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 	for rows.Next() {
 		seen = true
 		var rank, point, kind *int
+		var selected sql.NullString
 		var date, id, mrc, base, column *string
 		var item models.MonthlyHistoryItem
 		var physical models.PiMM
@@ -159,7 +171,7 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 			&kind, &c.ItemID, &item.Object, &item.Start, &item.End, &base,
 			&physical.IDSVrpdZAM, &physical.NazvrpdZAM, &physical.IDSVrpdVNO, &physical.NazvrpdVNO, &physical.IDSVrpdDV, &physical.NazvrpdDV,
 			&hid, &oid, &stamp, &op.User, &op.Commission.Code, &op.Commission.Name, &column,
-			&c.Before.Length, &c.Before.Value, &c.After.Length, &c.After.Value, &c.Before.Name, &c.After.Name); err != nil {
+			&c.Before.Length, &c.Before.Value, &c.After.Length, &c.After.Value, &c.Before.Name, &c.After.Name, &selected, &item.ID2); err != nil {
 			return empty, err
 		}
 		if rank == nil {
@@ -180,7 +192,13 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 			if !f.Contains(key) {
 				return empty, bad
 			}
-			page.Events = append(page.Events, models.MonthlyHistoryEvent{Key: key, Header: models.MonthlyHistoryHeader{Date: key.Datizv[:10], MRC: mrc}, Items: []models.MonthlyHistoryItem{}, Operations: []models.MonthlyHistoryOperation{}})
+			header := models.MonthlyHistoryHeader{
+				Date: key.Datizv[:10], MRC: mrc,
+				SelectedCommissions: strings.Split(selected.String, ""),
+			}
+			page.Events = append(page.Events, models.MonthlyHistoryEvent{
+				Key: key, Header: header, Items: []models.MonthlyHistoryItem{}, Operations: []models.MonthlyHistoryOperation{},
+			})
 		}
 		if *rank != len(page.Events) {
 			return empty, bad

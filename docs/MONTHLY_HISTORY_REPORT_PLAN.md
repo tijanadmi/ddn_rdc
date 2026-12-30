@@ -1,20 +1,23 @@
 # Zbirni pregled WEB istorije mesečnog pogonskog izveštaja
 
-Status 30.12.2026. Plan i poslovne odluke su odobreni. Faza 2 obuhvata backend. Izvršna provera na Oracle TEST i pokretanje novih testova ostaju otvoreni.
+Status 30.12.2026. Plan i poslovne odluke su odobreni. Faza 2 obuhvata backend. Dopunjen je odgovor liste izborom komisija i identifikatorom ID2. Izvršna provera dopunjenog SQL-a na Oracle TEST ostaje otvorena.
 
 ## Faza 2 – ugovor za pregled
 
 Fizičke stavke se grupišu u dnevnom izveštaju. U mesečnoj pripremi pripadnost je fiksirana. Komisije menjaju izbor i dozvoljene podatke. DDL u docs/oracle/monthly-preparation-production/05_preparation_history.sql i upis u piMMPreparationSave.go potvrđuju da PI_DD_HIST nosi samo ID_PI_DD kao vezu sa stavkom. Puni ključ čuva PI_DDD_HIST za grupu. Pojedinačna istorija zahteva postojanje vidljive stavke u pripremnom pogledu i za nestalu stavku vraća 404. Zbirni pregled izostavlja takve stavke i njihove izmene iz liste i brojača. Ne rekonstruiše ranije grupe.
 
-Implementirane su obe GET rute iz odeljka 3. Za pristup su potrebni autentifikaciju, PGI rolu, važeći profil pripreme i zaglavlje X-PGI-Preparation-Identity. Brojevi filtera su kanonski decimalni zapisi bez vodećih nula. ID vrednosti ostaju stringovi. Za prvu stranicu izostaviti cursor. Za nastavak poslati nextCursor uz iste filtere. Oba brojača važe za ceo filtrirani skup pre kursora.
+Implementirane su obe GET rute iz odeljka 3. Za pristup su potrebni autentifikacija, PGI rola, važeći profil pripreme i zaglavlje X-PGI-Preparation-Identity. Brojevi filtera su kanonski decimalni zapisi bez vodećih nula. ID vrednosti ostaju stringovi. Za prvu stranicu izostaviti cursor. Za nastavak poslati nextCursor uz iste filtere. Oba brojača važe za ceo filtrirani skup pre kursora.
 
+- `zaglavlje.izabraneKomisije` je niz svih trenutno izabranih šifara kao stringova u redosledu 1–8. Za isti ključ DATIZV, tačka, ID1 uzimaju se vrednosti KOM1–KOM8 jednake '1' iz PI_MM_PRIP_V ili PI_T4_MM_PRIP_V. Filter komisija bira događaje i ne sužava niz. Na primer za komisija=4 u odgovoru mogu biti ["2","4","8"]. Izvor je trenutni događaj, uključujući događaje bez WEB istorije.
+- `stavke[].id2` je izvorni ID2 iz PI_MM_PRIP_V u obliku decimalnog stringa ili JSON null. Broj se ne popunjava rednim brojem prikaza. Za identitet stavke i zahtev za pune vrednosti i dalje se koristi idPiDd. T4 nema stavke.
+- Oba polja dolaze iz istog SELECT upita liste. Parametri obe rute, odgovor detalja, brojači i kursor ostaju isti.
 - totalGroups broji izabrane vidljive događaje. groupsWithHistory broji one sa bar jednom vidljivom WEB izmenom zaglavlja ili stavke.
 - dogadjaji je prazan niz kada stranica nema rezultata. operacije je prazan niz kada događaj nema WEB istoriju. Kod greške ceo zahtev vraća odgovarajući HTTP status iz odeljka 3 bez parcijalnih podataka.
 - Stavke su sortirane numerički po ID_PI_DD. Objekat je OB_SIF_NAZ, vremena su HH:MI, vrsta koristi ResolveMonthlyReportValues. T4 ima MRC i prazan niz stavki.
 - Za dužinu preko 256 Oracle jedinica iz DBMS_LOB.GETLENGTH vraća se ucitano=false i vrednost=null. Za Oracle NULL važi ucitano=true, stanje=null kao string i duzina=null. EMPTY_CLOB ima stanje=empty, duzina=0 i prazan string. Za šifre vrste događaja naziv je opcioni podatak. Detalj vraća kompletan par prethodno i novo prema PreparationHistoryValues.
 - Lista koristi jedan SELECT sa zajedničkim skupom vidljivih stavki i grupa. Rang 21 služi samo za kursor. Poseban SELECT za detalj iznova proverava izbor, pun ključ, T3 i fizički ID za stavku. Odeljak 4 je prvobitni nacrt. Merodavni SQL se nalazi u repository/oraclerepo/piMMHistoryReport.go.
 
-Go build i vet prolaze. Testovi paketa cmd/api i repository/oraclerepo se kompajliraju. Windows Application Control (WAC) blokira njihovo izvršavanje. Oracle provere iz odeljka 8 nisu izvršene. Posebno proveriti TIPD, prava na poglede, CLOB granice, rezultate brojača i plan izvršenja.
+Go build i vet prolaze. Ranije je Windows Application Control (WAC) blokirao izvršavanje testova. Posle dopune svih sedam Go testnih paketa prolazi sa TIS_ORACLE_TEST=0. Dostavljena provera na EMSDB19CTEST odnosi se na verziju pre dopune. Za jul 2099 uporediti niz komisija istog događaja u filterima 0 i 4 sa trenutnim KOM vrednostima, proveriti ID2 prema ID_PI_DD uključujući NULL i potvrditi oba brojača praznog rezultata. Posebno proveriti TIPD, prava na poglede, CLOB granice, rezultate brojača i plan izvršenja.
 
 Polazne verzije (sinhronizovani main): backend `3d0fb07ffa2235795d401be7d183ae9fd6c72f8f`, frontend `d4cfe7eed6243ee3bf708a568d534854a39dc6b7`. Razvoj se planira na lokalnim granama `feature/pgi-monthly-history-report`.
 
@@ -80,8 +83,8 @@ Primer predloženog odgovora (sintetički, skraćene kolekcije radi pregleda):
   "dogadjaji": [
     {
       "kljuc": {"datizv": "2099-07-05T00:00:00", "tipd": 1, "id1": "1"},
-      "zaglavlje": {"datumIzvestaja": "2099-07-05", "mrc": null},
-      "stavke": [{"idPiDd": "9007199254740993", "objekat": "DEMO", "pocetak": "08:00", "kraj": "09:00", "vrstaDogadjaja": "Испад"}],
+      "zaglavlje": {"datumIzvestaja": "2099-07-05", "mrc": null, "izabraneKomisije": ["2","4","8"]},
+      "stavke": [{"idPiDd": "9007199254740993", "id2": "3", "objekat": "DEMO", "pocetak": "08:00", "kraj": "09:00", "vrstaDogadjaja": "Испад"}],
       "operacije": [{
         "idOperacije": "11111111-1111-4111-8111-111111111111",
         "vreme": "2099-07-06T10:15:30.123456Z",
@@ -366,14 +369,14 @@ Lista sa događajem sa istorijom, dugom vrednošću i događajem bez istorije
 {"period":{"year":2099,"month":7},"komisija":0,"tipd":0,"totalGroups":2,"groupsWithHistory":1,"pageSize":20,"nextCursor":null,
  "dogadjaji":[
   {"kljuc":{"datizv":"2099-07-05T00:00:00","tipd":1,"id1":"1"},
-   "zaglavlje":{"datumIzvestaja":"2099-07-05","mrc":null},
-   "stavke":[{"idPiDd":"1113002","objekat":"DEMO","pocetak":"08:00","kraj":"09:00","vrstaDogadjaja":"Испад"}],
+   "zaglavlje":{"datumIzvestaja":"2099-07-05","mrc":null,"izabraneKomisije":["2","4"]},
+   "stavke":[{"idPiDd":"1113002","id2":null,"objekat":"DEMO","pocetak":"08:00","kraj":"09:00","vrstaDogadjaja":"Испад"}],
    "operacije":[{"idOperacije":"op-1","vreme":"2099-08-01T10:00:00.000000Z","korisnik":"Demo","komisija":{"sifra":"2","naziv":"ZAM"},"izvor":"WEB",
     "izmene":[{"obuhvat":"stavka","idPiDd":"1113002","idIstorije":"305","polje":"napomena","labela":"Напомена","komisijaPolja":"2",
      "prethodno":{"stanje":"null","duzina":null,"ucitano":true,"vrednost":null},
      "novo":{"stanje":"content","duzina":260,"ucitano":false,"vrednost":null}}]}]},
   {"kljuc":{"datizv":"2099-07-06T00:00:00","tipd":4,"id1":"2"},
-   "zaglavlje":{"datumIzvestaja":"2099-07-06","mrc":"DEMO"},"stavke":[],"operacije":[]}
+   "zaglavlje":{"datumIzvestaja":"2099-07-06","mrc":"DEMO","izabraneKomisije":["1","4"]},"stavke":[],"operacije":[]}
  ]}
 ~~~
 

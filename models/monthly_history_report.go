@@ -44,8 +44,9 @@ type MonthlyHistoryPage struct {
 }
 
 type MonthlyHistoryHeader struct {
-	Date string  `json:"datumIzvestaja"`
-	MRC  *string `json:"mrc"`
+	SelectedCommissions []string `json:"izabraneKomisije"`
+	Date                string   `json:"datumIzvestaja"`
+	MRC                 *string  `json:"mrc"`
 }
 
 type MonthlyHistoryEvent struct {
@@ -56,6 +57,7 @@ type MonthlyHistoryEvent struct {
 }
 
 type MonthlyHistoryItem struct {
+	ID2    *string `json:"id2"`
 	ID     string  `json:"idPiDd"`
 	Object *string `json:"objekat"`
 	Start  *string `json:"pocetak"`
