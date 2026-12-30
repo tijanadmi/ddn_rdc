@@ -32,8 +32,7 @@ const reportSource = `WITH p AS (
 ), items AS (
  SELECT DISTINCT v.DATIZV,v.ID_S_TIPD tipd,v.ID1,v.ID_PI_DD item_id,v.ID2,
         v.KOM1,v.KOM2,v.KOM3,v.KOM4,v.KOM5,v.KOM6,v.KOM7,v.KOM8,
-        v.OB_SIF_NAZ obj,v.VREPOC,v.VREZAV,v.NAZVRPD,
-        v.ID_S_VRPD_ZAM,v.NAZVRPD_ZAM,v.ID_S_VRPD_VNO,v.NAZVRPD_VNO,v.ID_S_VRPD_DV,v.NAZVRPD_DV
+        v.OB_SIF_NAZ obj,v.VREPOC,v.VREZAV
  FROM PGI.PI_MM_PRIP_V v CROSS JOIN p
  WHERE v.DATIZV>=p.d1 AND v.DATIZV<p.d2 AND v.ID_S_TIPD IN (1,2,3)
  AND p.point_filter IN (0,v.ID_S_TIPD)
@@ -64,6 +63,8 @@ func reportInline(column string) string {
 	return `DBMS_LOB.GETLENGTH(` + column + `), CASE WHEN DBMS_LOB.GETLENGTH(` + column + `)<=256 THEN DBMS_LOB.SUBSTR(` + column + `,256,1) END`
 }
 
+// Only visible page rows join the report views. Stream kinds -1 (T4) and
+// 0 (physical item) carry current data, kind 1 carries a single WEB change.
 func reportPageSQL(boundary string) string {
 	summary := `h.ID hist_id,h.ID_OPERACIJE op_id,SYS_EXTRACT_UTC(h.DATIZM) stamp,h.ID_USER,h.ID_S_KOM,h.NAZIV_POLJA,` +
 		reportInline("h.STARA_VREDNOST") + "," + reportInline("h.NOVA_VREDNOST")
@@ -90,21 +91,33 @@ func reportPageSQL(boundary string) string {
  UNION ALL
  SELECT rn,item_id,1,hist_id,op_id,MAX(stamp) OVER(PARTITION BY rn,op_id),id_user,id_s_kom,
  field_name,old_len,old_val,new_len,new_val FROM changes
+ UNION ALL
+ SELECT rn,NULL,-1,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL FROM page_events WHERE tipd=4
 )
 SELECT t.n,t.n_hist,e.rn,TO_CHAR(e.datizv,'YYYY-MM-DD"T"HH24:MI:SS'),e.tipd,TO_CHAR(e.id1,'TM9'),e.mrc,
  a.kind,TO_CHAR(a.item_id,'TM9'),i.obj,TO_CHAR(i.VREPOC,'HH24:MI'),TO_CHAR(i.VREZAV,'HH24:MI'),
- i.NAZVRPD,i.ID_S_VRPD_ZAM,i.NAZVRPD_ZAM,i.ID_S_VRPD_VNO,i.NAZVRPD_VNO,i.ID_S_VRPD_DV,i.NAZVRPD_DV,
+ r.NAZVRPD,TO_CHAR(r.ID_S_VRPD_ZAM,'TM9'),r.NAZVRPD_ZAM,TO_CHAR(r.ID_S_VRPD_VNO,'TM9'),r.NAZVRPD_VNO,
+ TO_CHAR(r.ID_S_VRPD_DV,'TM9'),r.NAZVRPD_DV,
  TO_CHAR(a.hist_id,'TM9'),a.op_id,TO_CHAR(a.stamp,` + preparationHistoryTimeSQL + `),
- COALESCE(TRIM(u.FULL_NAME),u.USERNAME),s.SIFRA,s.NAZIV,a.field_name,
- a.old_len,a.old_val,a.new_len,a.new_val,vo.naziv,vn.naziv,e.selected_codes,TO_CHAR(i.ID2,'TM9')
+ TRIM(u.FULL_NAME),s.SIFRA,s.NAZIV,a.field_name,
+ a.old_len,a.old_val,a.new_len,a.new_val,vo.naziv,vn.naziv,e.selected_codes,TO_CHAR(i.ID2,'TM9'),
+ r.VREPOC_EXCEL,r.VREZAV_EXCEL,r.TRAJ_EXCEL,r.TRAJ_RAW,r.TRAJ_VNO,r.TRAJ_DV,
+ r.OB_SIF,r.NAZOB,r.POLJE_TRAFO,TO_CHAR(r.VRPD),r.VREM_USL,
+ CASE WHEN a.kind=0 THEN r.GRUZR1||'/'||r.UZROK1 END,
+ CASE WHEN a.kind=0 THEN r.GRRAZ||'/'||r.RAZLOG END,
+ r.TEKST_EXCEL,t4.TEKST,TO_CHAR(r.ID_PI_DD,'TM9'),TO_CHAR(t4.ID1,'TM9')
 FROM totals t LEFT JOIN ranked e ON e.rn<=21
 LEFT JOIN stream_rows a ON a.rn=e.rn
 LEFT JOIN page_items i ON a.kind=0 AND i.rn=a.rn AND i.item_id=a.item_id
+LEFT JOIN PGI.PI_MM_V r ON r.ID_PI_DD=i.item_id AND r.DATIZV=i.datizv
+ AND r.TIPD=TO_CHAR(i.tipd,'FM9') AND r.ID1=i.id1
+LEFT JOIN PGI.PI_T4_MM_V t4 ON a.kind=-1 AND t4.DATIZV=e.datizv
+ AND t4.ID_S_TIPD=e.tipd AND t4.ID1=e.id1
 LEFT JOIN TED.TIS_USERS u ON u.ID=a.id_user
 LEFT JOIN PGI.S_KOM s ON s.ID=a.id_s_kom
 LEFT JOIN type_names vo ON vo.tipd=e.tipd AND vo.code=a.old_val AND a.field_name IN ('ID_S_VRPD_ZAM','ID_S_VRPD_DV','ID_S_VRPD_VNO')
 LEFT JOIN type_names vn ON vn.tipd=e.tipd AND vn.code=a.new_val AND a.field_name IN ('ID_S_VRPD_ZAM','ID_S_VRPD_DV','ID_S_VRPD_VNO')
-ORDER BY e.rn,a.kind,a.stamp DESC,NLSSORT(a.op_id,'NLS_SORT=BINARY') DESC,a.item_id NULLS FIRST,a.hist_id`
+ORDER BY e.rn,a.kind,i.ID2,i.VREPOC,a.stamp DESC,NLSSORT(a.op_id,'NLS_SORT=BINARY') DESC,a.item_id NULLS FIRST,a.hist_id`
 }
 
 func (m *OracleDBRepo) ListMonthlyHistoryReport(ctx context.Context, f models.MonthlyHistoryFilter, after *models.MonthlyHistoryKey) (models.MonthlyHistoryPage, error) {
@@ -157,6 +170,8 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 	bad := repository.ErrInvalidPreparationHistoryData
 	page := models.MonthlyHistoryPage{Events: []models.MonthlyHistoryEvent{}}
 	seen := false
+	var t4Seen bool
+	var itemIDs map[string]bool
 	for rows.Next() {
 		seen = true
 		var rank, point, kind *int
@@ -164,6 +179,8 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 		var date, id, mrc, base, column *string
 		var item models.MonthlyHistoryItem
 		var physical models.PiMM
+		var code, description, t4Text, rowID, t4ID *string
+		row := &item.Row
 		var op models.MonthlyHistoryOperation
 		var c models.MonthlyHistoryChange
 		var hid, oid, stamp *string
@@ -171,7 +188,10 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 			&kind, &c.ItemID, &item.Object, &item.Start, &item.End, &base,
 			&physical.IDSVrpdZAM, &physical.NazvrpdZAM, &physical.IDSVrpdVNO, &physical.NazvrpdVNO, &physical.IDSVrpdDV, &physical.NazvrpdDV,
 			&hid, &oid, &stamp, &op.User, &op.Commission.Code, &op.Commission.Name, &column,
-			&c.Before.Length, &c.Before.Value, &c.After.Length, &c.After.Value, &c.Before.Name, &c.After.Name, &selected, &item.ID2); err != nil {
+			&c.Before.Length, &c.Before.Value, &c.After.Length, &c.After.Value, &c.Before.Name, &c.After.Name, &selected, &item.ID2,
+			&row.Start, &row.End, &row.Duration, &physical.TrajRaw, &physical.TrajVNO, &physical.TrajDV,
+			&row.ObjectCode, &row.ObjectName, &row.Field, &code, &row.Weather, &row.Cause, &row.Reason,
+			&description, &t4Text, &rowID, &t4ID); err != nil {
 			return empty, err
 		}
 		if rank == nil {
@@ -192,6 +212,8 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 			if !f.Contains(key) {
 				return empty, bad
 			}
+			t4Seen = false
+			itemIDs = make(map[string]bool)
 			header := models.MonthlyHistoryHeader{
 				Date: key.Datizv[:10], MRC: mrc,
 				SelectedCommissions: strings.Split(selected.String, ""),
@@ -208,21 +230,33 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 			return empty, bad
 		}
 		if kind == nil {
-			if key.Tipd != 4 {
+			return empty, bad
+		}
+		if *kind == -1 {
+			if key.Tipd != 4 || t4ID == nil || *t4ID != key.ID1 || t4Seen {
 				return empty, bad
 			}
+			t4Seen = true
+			event.Header.Description = t4Text
 			continue
 		}
 		if *kind == 0 {
-			if c.ItemID == nil {
+			if c.ItemID == nil || rowID == nil || *rowID != *c.ItemID || itemIDs[*c.ItemID] {
 				return empty, bad
 			}
 			item.ID = *c.ItemID
+			itemIDs[item.ID] = true
+			// As in the detail table, use the description from the last physical row.
+			event.Header.Description = description
+			if code != nil {
+				physical.Vrpd = *code
+			}
 			if base != nil {
 				physical.Nazvrpd = *base
 			}
 			physical.ResolveMonthlyReportValues(strconv.Itoa(f.Commission))
 			item.Kind = physical.EffectiveNazvrpd
+			row.TypeName, row.TypeCode, row.EffectiveDuration = physical.EffectiveNazvrpd, physical.EffectiveVrpd, physical.EffectiveTraj
 			event.Items = append(event.Items, item)
 			continue
 		}

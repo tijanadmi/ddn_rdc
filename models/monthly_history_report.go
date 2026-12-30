@@ -44,6 +44,7 @@ type MonthlyHistoryPage struct {
 }
 
 type MonthlyHistoryHeader struct {
+	Description         *string  `json:"opis"`
 	SelectedCommissions []string `json:"izabraneKomisije"`
 	Date                string   `json:"datumIzvestaja"`
 	MRC                 *string  `json:"mrc"`
@@ -56,13 +57,30 @@ type MonthlyHistoryEvent struct {
 	Operations []MonthlyHistoryOperation `json:"operacije"`
 }
 
+// Display fields consumed by the same T1-T3 row components as the monthly report.
+type MonthlyHistoryRow struct {
+	Start             *string `json:"vrepoc"`
+	End               *string `json:"vrezav"`
+	Duration          *string `json:"trajnje"`
+	EffectiveDuration *string `json:"effective_traj"`
+	ObjectCode        *string `json:"ob_sif"`
+	ObjectName        *string `json:"naz_ob"`
+	Field             *string `json:"polje_trafo"`
+	TypeCode          *string `json:"effective_vrpd"`
+	TypeName          *string `json:"effective_naziv_vrpd"`
+	Weather           *string `json:"weather_conditions"`
+	Cause             *string `json:"uzrok"`
+	Reason            *string `json:"razlog"`
+}
+
 type MonthlyHistoryItem struct {
-	ID2    *string `json:"id2"`
-	ID     string  `json:"idPiDd"`
-	Object *string `json:"objekat"`
-	Start  *string `json:"pocetak"`
-	End    *string `json:"kraj"`
-	Kind   *string `json:"vrstaDogadjaja"`
+	Row    MonthlyHistoryRow `json:"red"`
+	ID2    *string           `json:"id2"`
+	ID     string            `json:"idPiDd"`
+	Object *string           `json:"objekat"`
+	Start  *string           `json:"pocetak"`
+	End    *string           `json:"kraj"`
+	Kind   *string           `json:"vrstaDogadjaja"`
 }
 
 type MonthlyHistoryOperation struct {

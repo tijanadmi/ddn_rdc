@@ -31,6 +31,10 @@ func TestMonthlyHistoryWholeEvents(t *testing.T) {
 		require.Contains(t, q, "FROM eligible e")
 		require.Contains(t, q, "e.id1>b.k")
 		require.Contains(t, q, "rn<=20")
+		require.Contains(t, q, "r.ID_PI_DD=i.item_id AND r.DATIZV=i.datizv")
+		require.Contains(t, q, "t4.ID_S_TIPD=e.tipd AND t4.ID1=e.id1")
+		require.NotContains(t, q, "u.USERNAME")
+		require.Contains(t, q, "r.TEKST_EXCEL,t4.TEKST")
 		require.Contains(t, q, "TO_CHAR(i.ID2,'TM9')")
 		require.Equal(t, 2, strings.Count(q, reportCommissions))
 		for n := 1; n <= 8; n++ {
@@ -42,16 +46,17 @@ func TestMonthlyHistoryWholeEvents(t *testing.T) {
 		require.Equal(t, 2, strings.Count(q, reportGroupMatch))
 		require.Len(t, args, 7)
 		require.Equal(t, "2024-03-01", args[1].Value)
-		rows := &authRows{columns: make([]string, 34)}
+		rows := &authRows{columns: make([]string, 51)}
 		for i := 1; i <= 21; i++ {
 			row := func() []driver.Value {
-				v := make([]driver.Value, 34)
+				v := make([]driver.Value, 51)
 				v[0], v[1], v[2], v[3], v[4], v[5] = 21, 2, i, date, 4, strconv.Itoa(i)
 				if i <= 2 {
 					v[4] = 3
 					v[32] = "248"
 				} else {
 					v[32] = "12"
+					v[7], v[48], v[50] = -1, "T4 text", strconv.Itoa(i)
 				}
 				rows.values = append(rows.values, v)
 				return v
@@ -64,6 +69,8 @@ func TestMonthlyHistoryWholeEvents(t *testing.T) {
 			if i == 1 {
 				v[33] = "9007199254740993123"
 			}
+			v[34], v[36], v[37], v[40], v[49] = "08:15", "30", "30", "DV", item
+			v[47] = "group text"
 			v[7], v[8], v[12], v[13], v[14] = 0, item, "base", "5", "corrected"
 			for _, id := range []driver.Value{nil, item} {
 				v = row()
@@ -80,6 +87,11 @@ func TestMonthlyHistoryWholeEvents(t *testing.T) {
 	require.Equal(t, 1, calls)
 	require.Len(t, p.Events, 20)
 	require.Equal(t, 21, p.Total)
+	require.Equal(t, "T4 text", *p.Events[2].Header.Description)
+	require.Equal(t, "group text", *p.Events[0].Header.Description)
+	require.Equal(t, "DV", *p.Events[0].Items[0].Row.ObjectCode)
+	require.Equal(t, "30", *p.Events[0].Items[0].Row.EffectiveDuration)
+	require.Equal(t, "corrected", *p.Events[0].Items[0].Row.TypeName)
 	require.Equal(t, []string{"2", "4", "8"}, p.Events[0].Header.SelectedCommissions)
 	require.Equal(t, []string{"1", "2"}, p.Events[2].Header.SelectedCommissions)
 	require.Equal(t, "9007199254740993123", *p.Events[0].Items[0].ID2)
@@ -144,10 +156,10 @@ func TestMonthlyHistoryDetailVisibility(t *testing.T) {
 
 func TestMonthlyHistoryNoPartialPage(t *testing.T) {
 	db := sql.OpenDB(authQuery(func(string, []driver.NamedValue) (driver.Rows, error) {
-		v := make([]driver.Value, 34)
+		v := make([]driver.Value, 51)
 		v[0], v[1], v[2], v[3], v[4], v[5] = 1, 1, 1, "2024-02-01T00:00:00", 4, "1"
 		v[7], v[19], v[20], v[21], v[25], v[26] = 1, "1", "op", "time", "TEKST", 16
-		return &authRows{columns: make([]string, 34), values: [][]driver.Value{v}}, nil
+		return &authRows{columns: make([]string, 51), values: [][]driver.Value{v}}, nil
 	}))
 	defer db.Close()
 	p, err := (&OracleDBRepo{DB: db}).ListMonthlyHistoryReport(context.Background(), models.MonthlyHistoryFilter{Year: 2024, Month: 2}, nil)
