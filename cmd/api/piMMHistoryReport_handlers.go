@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tijanadmi/ddn_rdc/internal/historytiming"
 	"github.com/tijanadmi/ddn_rdc/models"
 )
 
@@ -86,7 +87,11 @@ func (q *reportRequest) parse(raw string, detail bool) bool {
 
 func (server *Server) monthlyHistory(detail bool) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		if _, ok := server.authorizeBoundPreparation(ctx); !ok {
+		trace := historytiming.From(ctx.Request.Context())
+		trace.Mark("jwt")
+		_, ok := server.authorizeBoundPreparation(ctx)
+		trace.Mark("auth_identity")
+		if !ok {
 			return
 		}
 		var q reportRequest
@@ -94,6 +99,7 @@ func (server *Server) monthlyHistory(detail bool) gin.HandlerFunc {
 			invalidPreparationLockRequest(ctx)
 			return
 		}
+		trace.Mark("params")
 		var data any
 		var err error
 		if detail {
@@ -101,6 +107,7 @@ func (server *Server) monthlyHistory(detail bool) gin.HandlerFunc {
 		} else {
 			var page models.MonthlyHistoryPage
 			page, err = server.store.ListMonthlyHistoryReport(ctx.Request.Context(), q.filter, q.after)
+			trace.Mark("list_return")
 			var next *string
 			if page.Next != nil {
 				s := reportCursor{q.filter, *page.Next}.encode()
@@ -118,12 +125,23 @@ func (server *Server) monthlyHistory(detail bool) gin.HandlerFunc {
 				Next       *string `json:"nextCursor"`
 			}{page, gin.H{"month": q.filter.Month, "year": q.filter.Year}, q.filter.Commission, q.filter.Tipd, models.MonthlyHistoryPageSize, next}
 		}
+		if detail {
+			trace.Mark("detail_return")
+		} else {
+			trace.Mark("prepare")
+		}
 		if stopCanceledPreparationRead(ctx) {
 			return
 		}
 		if err != nil {
 			respondPreparationHistoryError(ctx, err)
 			return
+		}
+		if trace != nil {
+			original := ctx.Writer
+			ctx.Writer = historyWriter{original, trace}
+			defer func() { ctx.Writer = original }()
+			trace.Mark("before_json")
 		}
 		ctx.JSON(200, data)
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tijanadmi/ddn_rdc/internal/historytiming"
 	"github.com/tijanadmi/ddn_rdc/models"
 	"github.com/tijanadmi/ddn_rdc/repository"
 )
@@ -132,12 +133,18 @@ func (m *OracleDBRepo) ListMonthlyHistoryReport(ctx context.Context, f models.Mo
  WHERE e.datizv>b.d OR (e.datizv=b.d AND (e.tipd>b.pt OR (e.tipd=b.pt AND e.id1>b.k)))`
 		args = append(args, after.Datizv, after.Tipd, after.ID1)
 	}
-	rows, err := m.DB.QueryContext(ctx, reportPageSQL(boundary), args...)
+	trace := historytiming.From(ctx)
+	query := reportPageSQL(boundary)
+	trace.Mark("build_sql")
+	rows, err := m.DB.QueryContext(ctx, query, args...)
+	trace.Mark("query")
 	if err != nil {
 		return empty, err
 	}
 	defer rows.Close()
-	return scanReport(rows, f)
+	page, err := scanReport(rows, f, trace)
+	trace.Mark("fetch_group")
+	return page, err
 }
 
 func reportValue(v *models.MonthlyHistoryValue) error {
@@ -165,7 +172,7 @@ func reportValue(v *models.MonthlyHistoryValue) error {
 	return nil
 }
 
-func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHistoryPage, error) {
+func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter, trace *historytiming.Trace) (models.MonthlyHistoryPage, error) {
 	var empty models.MonthlyHistoryPage
 	bad := repository.ErrInvalidPreparationHistoryData
 	page := models.MonthlyHistoryPage{Events: []models.MonthlyHistoryEvent{}}
@@ -173,6 +180,9 @@ func scanReport(rows *sql.Rows, f models.MonthlyHistoryFilter) (models.MonthlyHi
 	var t4Seen bool
 	var itemIDs map[string]bool
 	for rows.Next() {
+		if !seen {
+			trace.Mark("first_next")
+		}
 		seen = true
 		var rank, point, kind *int
 		var selected sql.NullString
@@ -315,7 +325,10 @@ func (m *OracleDBRepo) GetMonthlyHistoryReportValues(ctx context.Context, f mode
 SELECT h.STARA_VREDNOST,` + historyLOBState("h.STARA_VREDNOST") + `,h.NOVA_VREDNOST,` + historyLOBState("h.NOVA_VREDNOST") + "," + name("h.STARA_VREDNOST") + "," + name("h.NOVA_VREDNOST") + " FROM target e" + join + " WHERE h.ID=e.hist_id"
 	var old, newValue, oldName, newName *string
 	var oldState, newState string
+	trace := historytiming.From(ctx)
+	trace.Mark("build_sql")
 	err := m.DB.QueryRowContext(ctx, query, args...).Scan(&old, &oldState, &newValue, &newState, &oldName, &newName)
+	trace.Mark("detail_query_scan")
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, repository.ErrPreparationHistoryNotFound
 	}

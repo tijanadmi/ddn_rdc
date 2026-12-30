@@ -1,13 +1,16 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tijanadmi/ddn_rdc/models"
 	"github.com/tijanadmi/ddn_rdc/repository"
@@ -50,6 +53,11 @@ func (s *monthlyHTTPStore) GetMonthlyHistoryReportValues(_ context.Context, _ mo
 }
 
 func TestMonthlyHistoryHTTP(t *testing.T) {
+	t.Setenv("TIS_MONTHLY_HISTORY_TIMING", "1")
+	var logs bytes.Buffer
+	old := gin.DefaultWriter
+	gin.DefaultWriter = &logs
+	t.Cleanup(func() { gin.DefaultWriter = old })
 	allowed := true
 	store := &monthlyHTTPStore{pgiAuthorizationStore: pgiAuthorizationStore{
 		authStore: authStore{refresh: func(id int64) (*models.AuthUser, error) {
@@ -106,5 +114,13 @@ func TestMonthlyHistoryHTTP(t *testing.T) {
 			require.Contains(t, body, `"idIstorije":"31"`)
 		}
 		require.Equal(t, 4, store.calls)
+		require.Contains(t, logs.String(), "GET "+strings.Split(path, "?")[0]+" status=200")
+		require.Contains(t, logs.String(), "auth_identity_ms=")
+		require.Contains(t, logs.String(), "json_ms=")
+		require.Contains(t, logs.String(), "write_ms=")
+		for _, secret := range []string{"?year=", "idPiDd=", "idIstorije=", identity, jwt, "private error"} {
+			require.NotContains(t, logs.String(), secret)
+		}
+		logs.Reset()
 	}
 }

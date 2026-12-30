@@ -46,6 +46,7 @@ func NewServer(config util.Config, store db.DatabaseRepo) (*Server, error) {
 
 func (server *Server) setupRouter() {
 	router := gin.New()
+	installHistoryTiming(router)
 	router.Use(preparationAccessLogger(), preparationRecovery())
 
 	/*if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
