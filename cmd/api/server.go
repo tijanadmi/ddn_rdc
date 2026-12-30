@@ -180,6 +180,8 @@ func (server *Server) setupRouter() {
 	authRoutes.POST(preparationLockPath+"/release", server.releasePiMMPreparationLock)
 	authRoutes.POST(preparationSavePath, server.savePiMMPreparation)
 	authRoutes.GET(preparationEventTypesPath, server.listPiMMPreparationEventTypes)
+	authRoutes.GET(monthlyHistoryPath, server.monthlyHistory(false))
+	authRoutes.GET(monthlyHistoryValuesPath, server.monthlyHistory(true))
 	authRoutes.GET(preparationHistoryPath, server.listPreparationHistory)
 	authRoutes.GET(preparationHistoryValuesPath, server.getPreparationHistoryValues)
 	monthlyReportRoutes.GET("/mesecnip", server.listPiMMByPage)
